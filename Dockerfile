@@ -20,11 +20,16 @@ RUN npm run build
 FROM node:22-bookworm-slim AS runner
 WORKDIR /app
 ENV NODE_ENV=production
+# curl dùng cho cron script gọi /api/notify và healthcheck
+RUN apt-get update && apt-get install -y --no-install-recommends curl cron \
+  && rm -rf /var/lib/apt/lists/*
 # Copy toàn bộ (kể cả devDependencies) để chắc chắn không thiếu dependency
 # nào lúc runtime, chấp nhận đánh đổi image to hơn một chút.
 COPY --from=builder /app ./
-RUN mkdir -p /app/data
+RUN mkdir -p /app/data && chmod +x /app/scripts/notify-cron.sh
 
 EXPOSE 3000
 
-CMD ["sh", "-c", "npx prisma migrate deploy && npm run start"]
+COPY scripts/entrypoint.sh /app/scripts/entrypoint.sh
+RUN chmod +x /app/scripts/entrypoint.sh
+CMD ["/app/scripts/entrypoint.sh"]

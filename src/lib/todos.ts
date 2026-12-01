@@ -1,10 +1,10 @@
 import { prisma } from "@/lib/prisma";
 import { addDays, todayDateString } from "@/lib/date";
 
-export function listTodosByDate(userId: string, date: string) {
+export function listTodos(userId: string) {
   return prisma.todo.findMany({
-    where: { userId, date },
-    orderBy: [{ completed: "asc" }, { createdAt: "desc" }],
+    where: { userId },
+    orderBy: [{ completed: "asc" }, { skipped: "asc" }, { createdAt: "desc" }],
   });
 }
 
