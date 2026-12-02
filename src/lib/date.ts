@@ -3,6 +3,7 @@
  * Việt Nam (UTC+7) bất kể server (Docker container) đang chạy múi giờ gì.
  */
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+const VN_TIME_ZONE = "Asia/Bangkok";
 
 const WEEKDAYS_VI = [
   "Chủ nhật",
@@ -42,4 +43,48 @@ export function formatDateShortVi(dateStr: string): string {
   const day = String(d.getUTCDate()).padStart(2, "0");
   const month = String(d.getUTCMonth() + 1).padStart(2, "0");
   return `${day}/${month}`;
+}
+
+/** Kiểm tra chuỗi ngày lịch YYYY-MM-DD hợp lệ. */
+export function isDateString(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+/** Parse giá trị datetime-local theo múi giờ Việt Nam, không phụ thuộc timezone của server. */
+export function parseDateTimeLocalVi(value: string): Date | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)) {
+    throw new Error("Thời gian nhắc không hợp lệ");
+  }
+
+  const [datePart, timePart] = trimmed.split("T");
+  const [hours, minutes] = timePart.split(":").map(Number);
+  if (!isDateString(datePart) || hours > 23 || minutes > 59) {
+    throw new Error("Thời gian nhắc không hợp lệ");
+  }
+
+  const date = new Date(`${trimmed}:00+07:00`);
+  if (Number.isNaN(date.getTime())) throw new Error("Thời gian nhắc không hợp lệ");
+  return date;
+}
+
+/** Chuyển Date sang giá trị datetime-local theo giờ Việt Nam. */
+export function toDateTimeLocalVi(date: Date | null): string {
+  if (!date) return "";
+  return new Date(date.getTime() + VN_OFFSET_MS).toISOString().slice(0, 16);
+}
+
+/** Hiển thị thời điểm theo giờ Việt Nam, ví dụ "23:00, 02/12/2026". */
+export function formatDateTimeVi(date: Date | string): string {
+  return new Intl.DateTimeFormat("vi-VN", {
+    timeZone: VN_TIME_ZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(new Date(date));
 }

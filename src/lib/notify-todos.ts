@@ -1,10 +1,9 @@
 /**
- * Logic tổng hợp và gửi thông báo nhắc todo chưa hoàn thành qua Telegram.
- * Dùng chung cho cả API endpoint (gọi tay) và cron script (tự động).
+ * Tổng hợp việc chưa hoàn thành và gửi bản tổng hợp hoặc nhắc riêng từng việc qua Telegram.
  */
 
 import { prisma } from "@/lib/prisma";
-import { todayDateString, formatDateVi } from "@/lib/date";
+import { formatDateTimeVi, formatDateVi, todayDateString } from "@/lib/date";
 import { sendTelegramMessage, isTelegramConfigured } from "@/lib/telegram";
 
 export type NotifyResult = {
@@ -34,7 +33,7 @@ export async function notifyPendingTodos(): Promise<NotifyResult> {
   const totalTodos = await prisma.todo.count({ where: { skipped: false } });
   const doneCount = totalTodos - pendingTodos.length;
 
-  const lines = pendingTodos.map((t, i) => `  ${i + 1}. ${t.title}`);
+  const lines = pendingTodos.map((t, i) => `  ${i + 1}. ${escapeTelegramHtml(t.title)}`);
 
   const text = [
     `📋 <b>Nhắc việc — ${formatDateVi(today)}</b>`,
@@ -53,4 +52,53 @@ export async function notifyPendingTodos(): Promise<NotifyResult> {
   }
 
   return { ok: true, message: `Đã nhắc ${pendingTodos.length} việc chưa xong`, pendingCount: pendingTodos.length };
+}
+
+function escapeTelegramHtml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** Gửi một tin nhắn gộp cho các việc có thời gian nhắc đã đến hạn. */
+export async function notifyDueTodos(): Promise<NotifyResult> {
+  if (!isTelegramConfigured()) {
+    return { ok: false, message: "Chưa cấu hình TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID" };
+  }
+
+  const now = new Date();
+  const dueTodos = await prisma.todo.findMany({
+    where: {
+      completed: false,
+      skipped: false,
+      remindAt: { not: null, lte: now },
+      remindedAt: null,
+    },
+    orderBy: [{ remindAt: "asc" }, { createdAt: "asc" }],
+  });
+
+  if (dueTodos.length === 0) {
+    return { ok: true, message: "Không có nhắc việc nào đến hạn", pendingCount: 0 };
+  }
+
+  const lines = dueTodos.map((todo) =>
+    `• <b>${escapeTelegramHtml(todo.title)}</b> — ${formatDateTimeVi(todo.remindAt!)}`,
+  );
+  const text = [
+    "⏰ <b>Đến giờ làm việc này</b>",
+    "",
+    ...lines,
+    "",
+    `👉 <a href="https://app.web-rtc.cloud/todos?date=${todayDateString()}">Mở danh sách</a>`,
+  ].join("\n");
+
+  const result = await sendTelegramMessage(text);
+  if (!result.ok) {
+    return { ok: false, message: `Gửi Telegram thất bại: ${result.error}` };
+  }
+
+  await prisma.todo.updateMany({
+    where: { id: { in: dueTodos.map((todo) => todo.id) }, remindedAt: null },
+    data: { remindedAt: now },
+  });
+
+  return { ok: true, message: `Đã nhắc ${dueTodos.length} việc đến hạn`, pendingCount: dueTodos.length };
 }

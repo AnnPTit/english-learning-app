@@ -3,14 +3,37 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/current-user";
 import { prisma } from "@/lib/prisma";
-import { todayDateString } from "@/lib/date";
+import { isDateString, parseDateTimeLocalVi, todayDateString } from "@/lib/date";
 
 export async function createTodo(formData: FormData) {
   const user = await getCurrentUser();
   const title = String(formData.get("title") ?? "").trim();
   if (!title) return;
 
-  await prisma.todo.create({ data: { userId: user.id, title, date: todayDateString() } });
+  const dateValue = String(formData.get("date") ?? todayDateString());
+  if (!isDateString(dateValue)) throw new Error("Ngày của việc cần làm không hợp lệ");
+
+  const remindAfter = Number(formData.get("remindAfter") ?? 0);
+  let remindAt = parseDateTimeLocalVi(String(formData.get("remindAt") ?? ""));
+  if (!remindAt && (remindAfter === 30 || remindAfter === 60)) {
+    remindAt = new Date(Date.now() + remindAfter * 60_000);
+  }
+
+  const lastTodo = await prisma.todo.findFirst({
+    where: { userId: user.id, date: dateValue },
+    orderBy: { sortOrder: "desc" },
+    select: { sortOrder: true },
+  });
+
+  await prisma.todo.create({
+    data: {
+      userId: user.id,
+      title,
+      date: dateValue,
+      sortOrder: (lastTodo?.sortOrder ?? 0) + 1,
+      remindAt,
+    },
+  });
   revalidatePath("/todos");
 }
 
@@ -24,6 +47,7 @@ export async function toggleTodo(todoId: string) {
     data: { completed: !todo.completed, skipped: false },
   });
   revalidatePath("/todos");
+  revalidatePath("/todos/stats");
 }
 
 export async function toggleTodoSkipped(todoId: string) {
@@ -44,5 +68,64 @@ export async function deleteTodo(todoId: string) {
   if (todo.userId !== user.id) throw new Error("Không có quyền xóa việc này");
 
   await prisma.todo.delete({ where: { id: todoId } });
+  revalidatePath("/todos");
+  revalidatePath("/todos/stats");
+}
+
+export async function setTodoReminder(todoId: string, formData: FormData) {
+  const user = await getCurrentUser();
+  const todo = await prisma.todo.findUniqueOrThrow({ where: { id: todoId } });
+  if (todo.userId !== user.id) throw new Error("Không có quyền sửa việc này");
+
+  const remindAt = parseDateTimeLocalVi(String(formData.get("remindAt") ?? ""));
+  await prisma.todo.update({
+    where: { id: todoId },
+    data: { remindAt, remindedAt: null },
+  });
+  revalidatePath("/todos");
+}
+
+export async function setTodoReminderAfter(todoId: string, minutes: number) {
+  if (minutes !== 30 && minutes !== 60) throw new Error("Khoảng nhắc không hợp lệ");
+  const user = await getCurrentUser();
+  const todo = await prisma.todo.findUniqueOrThrow({ where: { id: todoId } });
+  if (todo.userId !== user.id) throw new Error("Không có quyền sửa việc này");
+
+  await prisma.todo.update({
+    where: { id: todoId },
+    data: { remindAt: new Date(Date.now() + minutes * 60_000), remindedAt: null },
+  });
+  revalidatePath("/todos");
+}
+
+export async function clearTodoReminder(todoId: string) {
+  const user = await getCurrentUser();
+  const todo = await prisma.todo.findUniqueOrThrow({ where: { id: todoId } });
+  if (todo.userId !== user.id) throw new Error("Không có quyền sửa việc này");
+
+  await prisma.todo.update({ where: { id: todoId }, data: { remindAt: null, remindedAt: null } });
+  revalidatePath("/todos");
+}
+
+export async function reorderTodoItems(date: string, orderedIds: string[]) {
+  const user = await getCurrentUser();
+  if (!isDateString(date) || new Set(orderedIds).size !== orderedIds.length) {
+    throw new Error("Thứ tự việc cần làm không hợp lệ");
+  }
+
+  const currentTodos = await prisma.todo.findMany({
+    where: { userId: user.id, date, completed: false, skipped: false },
+    select: { id: true },
+  });
+  const currentIds = new Set(currentTodos.map((todo) => todo.id));
+  if (orderedIds.length !== currentIds.size || orderedIds.some((id) => !currentIds.has(id))) {
+    throw new Error("Danh sách việc cần làm đã thay đổi, hãy tải lại trang");
+  }
+
+  await prisma.$transaction(
+    orderedIds.map((id, index) =>
+      prisma.todo.update({ where: { id }, data: { sortOrder: index } }),
+    ),
+  );
   revalidatePath("/todos");
 }

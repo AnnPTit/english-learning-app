@@ -304,7 +304,45 @@ Nguyên nhân: `<html>`/`<body>` trước đó dùng `h-full` (tương đương 
 
 Thêm phòng hờ ở ô nhập của trang Luyện tập: `onFocus` gọi `scrollIntoView({ block: "center" })` sau 300ms (đợi animation bàn phím chạy xong mới cuộn, gọi ngay lúc focus sẽ cuộn sai vị trí vì layout chưa kịp co lại).
 
+## Lịch sử Todo: gộp mọi ngày (đã thay bằng xem theo ngày)
+
+Trang `/todos` hiện hiển thị việc ở mọi ngày trong một danh sách. Ngày tạo vẫn được lưu trong `Todo.date` để giữ nguyên trang thống kê theo ngày. Người dùng có thể đánh dấu một việc là bỏ qua; việc này chuyển sang nhóm riêng và không xuất hiện trong danh sách nhắc Telegram, đồng thời có thể đưa lại vào danh sách cần làm. Trạng thái mới được lưu ở `Todo.skipped`.
+
+Nhắc Todo tự động chạy cố định lúc **9:00 sáng** và **16:30** giờ Việt Nam (cron trong container chạy lần lượt lúc 02:00 và 09:30 UTC). Chỉ cài cron khi đã cấu hình Telegram Bot token và chat ID.
+
+## Todo theo ngày, ưu tiên kéo thả và nhắc riêng từng việc
+
+Trang `/todos` quay lại chế độ chọn ngày: việc được thêm vào ngày đang xem, có thể chọn ngày trong tương lai. Việc chưa hoàn thành từ các ngày trước được gom vào mục lưu trữ khi xem hôm nay; mỗi dòng hiển thị cả ngày dự kiến và ngày tạo. Ngày tạo vốn đã được lưu trong `Todo.createdAt`.
+
+Thứ tự ưu tiên được lưu theo `Todo.sortOrder` trong từng ngày. Người dùng có thể kéo tay nắm, hoặc dùng nút lên/xuống. Mỗi việc hỗ trợ nhắc sau 30 phút, sau một giờ, hoặc đặt thời điểm cụ thể theo giờ Việt Nam. Cron kiểm tra nhắc riêng mỗi phút; hai bản tổng hợp hàng ngày lúc 9:00 và 16:30 vẫn được giữ lại.
+
 **Giới hạn đã biết:** vẫn không tự test được trên thiết bị thật (cần iPhone thật, bàn phím ảo không mô phỏng được qua curl/code review). Đây là lần thử fix thứ 2 cho cùng vấn đề — nếu vẫn còn lỗi sau khi deploy, cần debug trực tiếp bằng Safari Web Inspector kết nối từ Mac (Settings > Safari > Advanced > Web Inspector trên iPhone, rồi Safari trên Mac > Develop > tên iPhone) để xem chính xác layout đang tính toán sai ở đâu, thay vì đoán tiếp.
 
 ### Hiện nghĩa tiếng Việt khi trả lời đúng ở chế độ "Nghe điền từ"
 Theo yêu cầu, khi người dùng gõ đúng từ ở chế độ nghe, dòng thông báo "Chính xác!" giờ hiện thêm nghĩa tiếng Việt (`Chính xác! Nghĩa: ...`) để củng cố trí nhớ luôn trong cùng một lượt, không cần tra lại. Chế độ "Nhìn nghĩa điền từ" không cần thêm vì nghĩa đã hiển thị sẵn làm câu hỏi.
+
+## Thông báo nhắc Todo qua Telegram Bot
+
+Gửi tin nhắn nhắc todo chưa hoàn thành trong ngày qua Telegram Bot, hỗ trợ cả cron tự động và gọi tay qua API.
+
+### Cách hoạt động
+- [src/lib/telegram.ts](src/lib/telegram.ts): module gửi tin nhắn qua Telegram Bot API (chỉ dùng `fetch()` có sẵn, không cần thêm thư viện).
+- [src/lib/notify-todos.ts](src/lib/notify-todos.ts): logic tổng hợp todo chưa xong hôm nay và gửi tin nhắn dạng: "Bạn còn 3 việc chưa xong (đã xong 2/5): 1. ... 2. ... 3. ..." kèm link mở app.
+- [src/app/api/notify/route.ts](src/app/api/notify/route.ts): `GET /api/notify` — endpoint gọi tay khi cần. Bảo vệ bằng header `x-notify-secret` khớp `NOTIFY_SECRET` trong env (tránh người lạ gọi spam).
+
+### Cron tự động trong Docker
+- [scripts/notify-cron.sh](scripts/notify-cron.sh): shell script gọi `/api/notify` từ bên trong container.
+- [scripts/entrypoint.sh](scripts/entrypoint.sh): entrypoint mới thay thế `CMD` cũ — chạy migration, setup cron cố định lúc 9:00 và 16:30 giờ Việt Nam (02:00 và 09:30 UTC), rồi start Next.js.
+- [Dockerfile](Dockerfile): stage `runner` đã thêm `curl` và `cron` vào image.
+- Lịch cron cố định trong entrypoint, không cần biến môi trường lịch.
+
+### Biến môi trường mới
+| Biến | Mô tả |
+|------|-------|
+| `TELEGRAM_BOT_TOKEN` | Token bot từ @BotFather |
+| `TELEGRAM_CHAT_ID` | Chat ID nhận tin nhắn |
+| `NOTIFY_SECRET` | Secret bảo vệ endpoint `/api/notify` (tùy chọn) |
+| Lịch gửi | Cố định 9:00 và 16:30 theo giờ Việt Nam |
+
+### Việc cần làm trên server
+Thêm 4 biến trên vào `.env.production`, rồi `docker compose up -d` để container tạo lại với env mới.

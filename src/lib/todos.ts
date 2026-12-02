@@ -1,10 +1,23 @@
 import { prisma } from "@/lib/prisma";
 import { addDays, todayDateString } from "@/lib/date";
 
-export function listTodos(userId: string) {
+export function listTodosByDate(userId: string, date: string) {
   return prisma.todo.findMany({
-    where: { userId },
-    orderBy: [{ completed: "asc" }, { skipped: "asc" }, { createdAt: "desc" }],
+    where: { userId, date },
+    orderBy: [
+      { completed: "asc" },
+      { skipped: "asc" },
+      { sortOrder: "asc" },
+      { createdAt: "asc" },
+    ],
+  });
+}
+
+/** Việc chưa hoàn thành từ các ngày trước, hiển thị trong phần lưu trữ. */
+export function listArchivedTodos(userId: string, beforeDate: string) {
+  return prisma.todo.findMany({
+    where: { userId, date: { lt: beforeDate }, completed: false, skipped: false },
+    orderBy: [{ date: "desc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
   });
 }
 
