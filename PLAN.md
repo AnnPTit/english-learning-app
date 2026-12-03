@@ -346,3 +346,20 @@ Gửi tin nhắn nhắc todo chưa hoàn thành trong ngày qua Telegram Bot, h�
 
 ### Việc cần làm trên server
 Thêm 4 biến trên vào `.env.production`, rồi `docker compose up -d` để container tạo lại với env mới.
+
+## Gọn lại form thêm việc và chuyển hẹn giờ vào từng việc
+
+Theo phản hồi khi dùng thật trên iPhone, form thêm việc trước đó nhồi quá nhiều thứ vào một khối: tên việc, ô chọn thời điểm nhắc, ô chọn nhắc sau. Trên màn hình hẹp, ô `datetime-local` khi để trống không hiện chữ nào nên trông giống một khung bị lỗi, còn hàng chọn ngày thì bị chật vì nhãn và ô nhập chen nhau.
+
+### Những thay đổi đã làm
+- [src/app/todos/page.tsx](src/app/todos/page.tsx): form thêm việc giờ chỉ còn ô nhập tên và nút thêm. Hai ô hẹn giờ đã được gỡ khỏi đây.
+- Hàng chọn ngày được tách thành hai dòng, nhãn ở trên và ô chọn ngày chiếm hết bề ngang bên dưới. Nguyên nhân gốc của việc bị chật là rule chống zoom `input { font-size: max(16px, 1rem) }` trong `globals.css` nằm ngoài layer nên thắng cả class `text-xs` của Tailwind, vì vậy mọi ô nhập luôn render ở 16px dù đặt class cỡ nhỏ. Các màn hình sau cần tính trước điều này khi xếp ô nhập chung một hàng.
+- Ô chọn ngày đổi từ `value` sang `defaultValue`, trước đó là input có `value` mà không có `onChange` nên React cảnh báo và ô không gõ lại được.
+- [src/app/todos/todo-list.tsx](src/app/todos/todo-list.tsx): tên việc trở thành nút bấm, chạm vào sẽ mở bảng hẹn giờ ngay dưới dòng đó, chạm lần nữa thì đóng. Bảng này thay cho khối `details` cũ, mỗi lúc chỉ mở một việc. Việc đã xong hoặc đã bỏ qua vẫn hiển thị tên dạng chữ thường, không mở được bảng hẹn giờ.
+- Ô `datetime-local` trong bảng hẹn giờ luôn có sẵn giá trị gợi ý, là 9:00 của ngày việc đó nếu còn ở tương lai, nếu không thì một giờ kể từ bây giờ. Nhờ vậy ô không bao giờ hiện ra trống trơn. Hàm gợi ý chỉ chạy sau khi người dùng chạm mở bảng nên không gây lệch nội dung lúc hydrate. Ô dùng `key` theo `remindAt` để được dựng lại và nhận giá trị mới sau khi bấm nút nhắc nhanh.
+- [src/app/todos/actions.ts](src/app/todos/actions.ts): `createTodo` bỏ hẳn phần đọc `remindAt` và `remindAfter`. Việc mới luôn không có giờ nhắc.
+
+### Đã kiểm tra
+Chạy thật bằng trình duyệt ở khổ màn hình điện thoại với dữ liệu trong database, không chỉ đọc code: thêm việc mới xác nhận không kèm giờ nhắc, chạm tên việc mở đúng bảng hẹn giờ, bấm Sau 30 phút và Sau 1 giờ lưu đúng mốc và dòng Nhắc lúc hiện ra, bấm Hủy nhắc xóa sạch mốc nhắc. Build lại xác nhận `/todos` vẫn là `ƒ (Dynamic)`.
+
+**Lưu ý bảo mật cần xử lý:** khi chạy `npm run build`, Next.js báo bản `16.4.2` đang dùng dính một lỗ hổng bảo mật đã được công bố và khuyến nghị nâng cấp. Nên nâng cấp Next.js sớm.

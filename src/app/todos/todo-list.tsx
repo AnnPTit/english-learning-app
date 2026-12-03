@@ -35,6 +35,19 @@ export type TodoItemData = {
   remindedAt: string | null;
 };
 
+/**
+ * Giá trị gợi ý sẵn cho ô hẹn giờ, để ô không hiện ra trống trơn (trên iOS một ô
+ * datetime-local rỗng không hiện chữ gì, nhìn như đang bị lỗi). Chỉ gọi sau khi
+ * người dùng chạm mở bảng hẹn giờ nên không gây lệch nội dung lúc hydrate.
+ */
+function suggestedRemindValue(todo: TodoItemData): string {
+  if (todo.remindAt) return toDateTimeLocalVi(new Date(todo.remindAt));
+
+  const nineAm = new Date(`${todo.date}T09:00:00+07:00`);
+  if (nineAm.getTime() > Date.now()) return toDateTimeLocalVi(nineAm);
+  return toDateTimeLocalVi(new Date(Date.now() + 60 * 60 * 1000));
+}
+
 export function TodoList({
   initialItems,
   date,
@@ -48,6 +61,7 @@ export function TodoList({
 }) {
   const [items, setItems] = useState(initialItems);
   const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [openReminderId, setOpenReminderId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState("");
   const [isPending, startTransition] = useTransition();
   const latestItems = useRef(initialItems);
@@ -184,9 +198,23 @@ export function TodoList({
                 </button>
               </form>
 
-              <p className={`min-w-0 flex-1 text-sm ${todo.completed ? "text-foreground/35 line-through" : todo.skipped ? "text-foreground/40" : "text-foreground"}`}>
-                {todo.title}
-              </p>
+              {todo.completed || todo.skipped ? (
+                <p className={`min-w-0 flex-1 text-sm ${todo.completed ? "text-foreground/35 line-through" : "text-foreground/40"}`}>
+                  {todo.title}
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  aria-expanded={openReminderId === todo.id}
+                  onClick={() => setOpenReminderId((id) => (id === todo.id ? null : todo.id))}
+                  className="flex min-w-0 flex-1 items-start gap-1.5 rounded-lg px-1 py-0.5 text-left transition-colors hover:bg-indigo-50/60"
+                >
+                  <span className="min-w-0 flex-1 text-sm text-foreground">{todo.title}</span>
+                  <ChevronDown
+                    className={`mt-0.5 size-3.5 shrink-0 text-foreground/25 transition-transform ${openReminderId === todo.id ? "rotate-180" : ""}`}
+                  />
+                </button>
+              )}
 
               {!todo.completed && (
                 <form action={toggleTodoSkipped.bind(null, todo.id)}>
@@ -225,42 +253,53 @@ export function TodoList({
               )}
             </div>
 
-            {!todo.completed && !todo.skipped && (
-              <details className="group mt-2 border-t border-indigo-950/5 pt-2">
-                <summary className="flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-foreground/45 hover:text-brand-dark">
-                  <span>{todo.remindAt ? "Đổi hoặc hủy nhắc" : "Hẹn giờ nhắc"}</span>
-                  <ChevronDown className="size-3 transition-transform group-open:rotate-180" />
-                </summary>
-                <div className="mt-2 space-y-2">
-                  <form action={setTodoReminder.bind(null, todo.id)} className="flex items-end gap-2">
-                    <label className="min-w-0 flex-1 text-[11px] text-foreground/50">
-                      Ngày, giờ nhắc (giờ Việt Nam)
-                      <input
-                        type="datetime-local"
-                        name="remindAt"
-                        defaultValue={todo.remindAt ? toDateTimeLocalVi(new Date(todo.remindAt)) : ""}
-                        className="mt-1 block w-full rounded-lg border border-indigo-950/10 bg-white px-2 py-1.5 text-xs text-foreground"
-                      />
-                    </label>
-                    <button type="submit" className="rounded-lg bg-indigo-50 px-3 py-2 text-xs font-medium text-brand-dark hover:bg-indigo-100">
-                      Lưu
+            {!todo.completed && !todo.skipped && openReminderId === todo.id && (
+              <div className="mt-2.5 space-y-2.5 border-t border-indigo-950/5 pt-2.5">
+                <p className="text-[11px] font-medium text-foreground/50">
+                  {todo.remindAt ? "Đổi hoặc hủy giờ nhắc" : "Hẹn giờ nhắc cho việc này"}
+                </p>
+
+                <div className="flex flex-wrap gap-2">
+                  <form action={setTodoReminderAfter.bind(null, todo.id, 30)}>
+                    <button type="submit" className="rounded-lg border border-indigo-950/10 px-2.5 py-1.5 text-xs text-foreground/60 transition-colors hover:bg-indigo-50">
+                      Sau 30 phút
                     </button>
                   </form>
-                  <div className="flex flex-wrap gap-2">
-                    <form action={setTodoReminderAfter.bind(null, todo.id, 30)}>
-                      <button type="submit" className="rounded-lg border border-indigo-950/10 px-2.5 py-1.5 text-xs text-foreground/60 hover:bg-indigo-50">Sau 30 phút</button>
+                  <form action={setTodoReminderAfter.bind(null, todo.id, 60)}>
+                    <button type="submit" className="rounded-lg border border-indigo-950/10 px-2.5 py-1.5 text-xs text-foreground/60 transition-colors hover:bg-indigo-50">
+                      Sau 1 giờ
+                    </button>
+                  </form>
+                  {todo.remindAt && (
+                    <form action={clearTodoReminder.bind(null, todo.id)}>
+                      <button type="submit" className="rounded-lg px-2.5 py-1.5 text-xs text-red-500 transition-colors hover:bg-red-50">
+                        Hủy nhắc
+                      </button>
                     </form>
-                    <form action={setTodoReminderAfter.bind(null, todo.id, 60)}>
-                      <button type="submit" className="rounded-lg border border-indigo-950/10 px-2.5 py-1.5 text-xs text-foreground/60 hover:bg-indigo-50">Sau 1 giờ</button>
-                    </form>
-                    {todo.remindAt && (
-                      <form action={clearTodoReminder.bind(null, todo.id)}>
-                        <button type="submit" className="rounded-lg px-2.5 py-1.5 text-xs text-red-500 hover:bg-red-50">Hủy nhắc</button>
-                      </form>
-                    )}
-                  </div>
+                  )}
                 </div>
-              </details>
+
+                <form action={setTodoReminder.bind(null, todo.id)} className="space-y-1.5">
+                  <label htmlFor={`remind-${todo.id}`} className="block text-[11px] text-foreground/50">
+                    Hoặc chọn ngày, giờ cụ thể theo giờ Việt Nam
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id={`remind-${todo.id}`}
+                      // Đổi key để ô được dựng lại và nhận giá trị mới sau khi
+                      // đặt nhắc bằng nút nhanh, nếu không ô vẫn giữ giá trị cũ.
+                      key={todo.remindAt ?? "none"}
+                      type="datetime-local"
+                      name="remindAt"
+                      defaultValue={suggestedRemindValue(todo)}
+                      className="min-w-0 flex-1 rounded-lg border border-indigo-950/10 bg-white px-2.5 py-2 text-foreground"
+                    />
+                    <button type="submit" className="shrink-0 rounded-lg bg-indigo-50 px-4 py-2 text-sm font-medium text-brand-dark transition-colors hover:bg-indigo-100">
+                      Lưu
+                    </button>
+                  </div>
+                </form>
+              </div>
             )}
           </li>
         ))}
