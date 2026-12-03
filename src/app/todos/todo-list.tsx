@@ -67,10 +67,21 @@ export function TodoList({
   const latestItems = useRef(initialItems);
   const activeDrag = useRef<string | null>(null);
 
-  useEffect(() => {
-    latestItems.current = initialItems;
+  // Mỗi lần Server Action chạy xong, danh sách từ server được truyền xuống dưới
+  // dạng mảng mới, nên thứ tự đang giữ tạm ở client phải đồng bộ lại theo.
+  // Chỉnh ngay trong lúc render theo đúng hướng dẫn của React, không dùng
+  // useEffect, vì gọi setState trong effect gây render dây chuyền thừa.
+  const [syncedItems, setSyncedItems] = useState(initialItems);
+  if (syncedItems !== initialItems) {
+    setSyncedItems(initialItems);
     setItems(initialItems);
-  }, [initialItems]);
+  }
+
+  // Ref chỉ là bản sao của state để các sự kiện kéo thả đọc được thứ tự mới
+  // nhất ngay lập tức, không phải đợi lần render kế tiếp.
+  useEffect(() => {
+    latestItems.current = items;
+  }, [items]);
 
   function setOrderedItems(next: TodoItemData[]) {
     latestItems.current = next;
