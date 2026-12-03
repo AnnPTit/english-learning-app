@@ -404,3 +404,40 @@ Phiên đăng nhập là một cookie có chữ ký, không thêm thư viện ng
 
 ### Đã kiểm tra
 Chạy bản build thật với database thật, 16 phép thử ở mức HTTP đều đạt: mật khẩu sai và email lạ đều không được cấp phiên, đăng nhập đúng thì cookie trả về có `HttpOnly` và `SameSite=Lax`, có phiên thì mở được `/`, `/todos`, `/todos/stats`, `/decks/new`, cookie bị sửa chữ ký hoặc bị thay id người dùng đều bị đẩy về `/login`, đã đăng nhập mà vào `/login` thì bị đẩy về trang chủ, màn đăng nhập không kèm thanh tab, và `/api/health` vẫn mở cho healthcheck.
+
+## Hướng 1: ghép app thu chi vào cùng tên miền
+
+Theo kế hoạch tích hợp đã chốt, hai app giữ nguyên mã nguồn riêng và chỉ gặp nhau ở tầng tên miền. Người dùng thấy một biểu tượng trên màn hình chính với ba tab là Học, Việc cần làm và Thu chi.
+
+```
+app.web-rtc.cloud/        -> app học tiếng Anh (Next.js, SQLite)
+app.web-rtc.cloud/fund/   -> app thu chi Healing Fund (tĩnh, Supabase)
+```
+
+### Phía app học tiếng Anh
+- [Caddyfile](Caddyfile): reverse proxy đứng trước hai container. `handle_path /fund/*` cắt bỏ tiền tố rồi chuyển sang container thu chi, còn lại chuyển sang app học. Có thêm `redir /fund /fund/` để gõ thiếu dấu gạch chéo cuối vẫn vào được.
+- [docker-compose.yml](docker-compose.yml): cổng 3001 của host giờ thuộc về Caddy, hai app chỉ mở cổng trong mạng nội bộ Docker. Cloudflare Tunnel vẫn trỏ `app.web-rtc.cloud` về `localhost:3001` nên cấu hình tunnel không phải đổi gì.
+- [src/lib/app-links.ts](src/lib/app-links.ts): giữ đường dẫn `/fund` ở một chỗ, dùng lại cho cả thanh tab lẫn service worker.
+- [src/app/sw.ts](src/app/sw.ts): service worker của app học nhận phạm vi `/` nên vẫn bắt được request sang `/fund`. Đã thêm một quy tắc `NetworkOnly` đứng đầu danh sách để mọi thứ dưới `/fund` luôn đi thẳng ra mạng, không phục vụ từ cache và không dùng trang dự phòng của app học.
+- [src/components/bottom-nav.tsx](src/components/bottom-nav.tsx): thêm tab Thu chi. Tab này dùng thẻ `a` thường chứ không phải `next/link`, vì đó là một app khác và cần tải lại trang.
+
+### Phía repo healing-fund
+Các thay đổi nằm ở nhánh `feat/phuc-vu-duoi-duong-dan-fund` của repo `barryhieu/healing-fund`.
+
+- Thêm biến build `VITE_BASE_PATH`, mặc định là `/`. Một biến này chi phối cả `base` của Vite, `basename` của React Router, lẫn `scope` và `start_url` trong manifest PWA, nên đường dẫn tài nguyên, deep link và biểu tượng đã cài luôn khớp nhau. Bản trên Vercel không đặt biến này nên giữ nguyên gốc tên miền, không bị ảnh hưởng.
+- `public/push-sw.js` là file tĩnh nên không thấy được `base` lúc build. Nó đọc `self.registration.scope` lúc chạy, nhờ vậy link trong thông báo đẩy và icon vẫn đúng dù app nằm ở đâu.
+- Thêm `Dockerfile` và `nginx.conf` đóng gói bản build tĩnh. Image không giữ trạng thái gì vì dữ liệu nằm hết trên Supabase.
+- Thêm workflow build và push image ARM64 lên Docker Hub rồi gọi webhook deploy, giống quy trình của app học.
+
+### Đã kiểm tra
+Máy phát triển không có Docker nên đã dựng một proxy bằng Node mô phỏng đúng Caddyfile và `nginx.conf` để kiểm tra phép tính đường dẫn, 19 phép thử đều đạt: gõ `/fund` được chuyển sang `/fund/`, toàn bộ 8 đường dẫn tài nguyên trong HTML tải được qua đúng URL đó, service worker nằm ở `/fund/sw.js`, manifest có `scope` và `start_url` là `/fund/`, tải lại `/fund/history`, `/fund/groups`, `/fund/settings` đều ra vỏ app chứ không 404, và app học vẫn hoạt động bình thường qua proxy. Build healing-fund hai lần, một lần không đặt biến và một lần đặt `/fund/`, xác nhận đường dẫn trong HTML đổi đúng theo.
+
+### Việc cần làm trên server
+1. Thêm `AUTH_SECRET` vào `.env.production`, và điền `SEED_USERS` thật.
+2. Tạo Docker Hub repository `healing-fund`, rồi thêm các secret `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_VAPID_PUBLIC_KEY` vào repo `barryhieu/healing-fund`, cùng các secret Docker Hub và webhook deploy giống repo này.
+3. Kéo mã mới về rồi `docker compose pull && docker compose up -d`. Lần này compose dựng thêm hai container là `app-proxy` và `healing-fund`, đồng thời container `english-learning-app` thôi chiếm cổng 3001.
+4. Chạy `docker compose exec app npx prisma db seed` để tạo tài khoản đăng nhập.
+5. Mở `app.web-rtc.cloud` để đăng nhập, rồi bấm tab Thu chi kiểm tra sang được `/fund/`.
+
+### Việc chưa làm, cần kiểm tra bằng tay
+Chưa thử được `basename` của React Router và việc cài PWA trong trình duyệt thật, vì máy phát triển không có công cụ trình duyệt trong phiên làm việc này. Sau khi deploy cần bấm thử qua lại giữa các tab trong phần thu chi, và cài lại app lên màn hình chính để xác nhận chỉ còn một biểu tượng.
