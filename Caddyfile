@@ -1,0 +1,33 @@
+# Reverse proxy đứng trước hai app, để cả hai dùng chung tên miền
+# app.web-rtc.cloud và người dùng chỉ thấy một biểu tượng trên màn hình chính.
+#
+# Caddy nghe cổng 80 bên trong mạng Docker, còn cổng 3001 của host thì ánh xạ
+# vào đây (xem docker-compose.yml). Cloudflare Tunnel vẫn trỏ về localhost:3001
+# như cũ nên cấu hình tunnel không phải đổi gì.
+#
+# TLS do Cloudflare Tunnel lo, Caddy chỉ chạy HTTP thuần ở vòng trong, vì vậy
+# dùng ":80" chứ không khai báo tên miền.
+:80 {
+	encode zstd gzip
+
+	# Gõ thiếu dấu gạch chéo cuối vẫn vào được phần thu chi.
+	redir /fund /fund/ 308
+
+	# handle_path cắt bỏ tiền tố /fund trước khi chuyển tiếp, nên container thu
+	# chi phục vụ file từ thư mục gốc của nó như bình thường. Bản build của app
+	# thu chi đã đặt base là /fund/ nên đường dẫn trong HTML vẫn đúng với bên
+	# ngoài.
+	handle_path /fund/* {
+		reverse_proxy fund:80
+	}
+
+	# Mọi thứ còn lại thuộc về app học tiếng Anh.
+	handle {
+		reverse_proxy app:3000
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

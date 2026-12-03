@@ -1,14 +1,36 @@
+# Hai app, một tên miền.
+#
+# Trước đây container app chiếm thẳng cổng 3001 của host. Giờ cổng đó thuộc về
+# Caddy, còn hai app chỉ mở cổng trong mạng nội bộ của Docker. Cloudflare Tunnel
+# vẫn trỏ app.web-rtc.cloud về localhost:3001 nên phía tunnel không đổi gì.
+#
+#   app.web-rtc.cloud/        -> app học tiếng Anh (Next.js, SQLite)
+#   app.web-rtc.cloud/fund/   -> app thu chi Healing Fund (tĩnh, Supabase)
+
 services:
+  proxy:
+    image: caddy:2-alpine
+    container_name: app-proxy
+    restart: unless-stopped
+    ports:
+      - "3001:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+      - fund
+
   app:
     # Image được build và push tự động bởi GitHub Actions (xem .github/workflows/main.yml).
     # Server chỉ cần "docker compose pull && docker compose up -d", không build tại chỗ.
     image: anptit2003/english-learning-app:latest
     container_name: english-learning-app
     restart: unless-stopped
-    ports:
-      # Port 3000 trên host đã bị container khác chiếm (xem PLAN.md Phase 0),
-      # Cloudflare Tunnel route "app.web-rtc.cloud" đã trỏ sẵn về localhost:3001.
-      - "3001:3000"
+    # Không publish ra host nữa, chỉ Caddy trong cùng mạng mới gọi tới.
+    expose:
+      - "3000"
     env_file:
       - .env.production
     volumes:
@@ -23,3 +45,23 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+
+  fund:
+    # Build và push từ repo barryhieu/healing-fund.
+    # Image chỉ chứa file tĩnh đã build sẵn, dữ liệu nằm hết trên Supabase nên
+    # container này không cần volume và cũng không cần biến môi trường lúc chạy.
+    image: anptit2003/healing-fund:latest
+    container_name: healing-fund
+    restart: unless-stopped
+    expose:
+      - "80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  caddy-data:
+  caddy-config:
