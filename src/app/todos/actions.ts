@@ -13,25 +13,20 @@ export async function createTodo(formData: FormData) {
   const dateValue = String(formData.get("date") ?? todayDateString());
   if (!isDateString(dateValue)) throw new Error("Ngày của việc cần làm không hợp lệ");
 
-  const remindAfter = Number(formData.get("remindAfter") ?? 0);
-  let remindAt = parseDateTimeLocalVi(String(formData.get("remindAt") ?? ""));
-  if (!remindAt && (remindAfter === 30 || remindAfter === 60)) {
-    remindAt = new Date(Date.now() + remindAfter * 60_000);
-  }
-
   const lastTodo = await prisma.todo.findFirst({
     where: { userId: user.id, date: dateValue },
     orderBy: { sortOrder: "desc" },
     select: { sortOrder: true },
   });
 
+  // Việc mới luôn không có giờ nhắc. Muốn nhắc thì chạm vào việc trong danh
+  // sách để đặt sau, tránh làm nặng form thêm việc.
   await prisma.todo.create({
     data: {
       userId: user.id,
       title,
       date: dateValue,
       sortOrder: (lastTodo?.sortOrder ?? 0) + 1,
-      remindAt,
     },
   });
   revalidatePath("/todos");

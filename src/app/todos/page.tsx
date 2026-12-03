@@ -79,14 +79,33 @@ export default async function TodosPage({
             <ChevronRight className="size-5" />
           </Link>
         </div>
-        <form action="/todos" method="GET" className="mt-2 flex items-center gap-2 border-t border-indigo-950/5 pt-2">
-          <label htmlFor="todo-date" className="min-w-0 flex-1 text-xs text-foreground/45">Chọn ngày, kể cả ngày tương lai</label>
-          <input id="todo-date" type="date" name="date" value={selectedDate} className="rounded-lg border border-indigo-950/10 bg-white px-2 py-1.5 text-xs text-foreground" />
-          <button type="submit" className="rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-medium text-brand-dark hover:bg-indigo-100">Mở</button>
+        {/* Ô type="date" luôn render ở 16px (rule chống zoom của iOS trong globals.css),
+            nên để nhãn trên một dòng riêng thay vì nhồi chung một hàng cho đỡ chật. */}
+        <form action="/todos" method="GET" className="mt-2.5 space-y-1.5 border-t border-indigo-950/5 pt-2.5">
+          <label htmlFor="todo-date" className="block text-[11px] text-foreground/45">
+            Chọn ngày khác, kể cả ngày trong tương lai
+          </label>
+          <div className="flex items-center gap-2">
+            <input
+              id="todo-date"
+              type="date"
+              name="date"
+              defaultValue={selectedDate}
+              className="min-w-0 flex-1 rounded-lg border border-indigo-950/10 bg-white px-3 py-2 text-foreground"
+            />
+            <button
+              type="submit"
+              className="shrink-0 rounded-lg bg-indigo-50 px-4 py-2 text-sm font-medium text-brand-dark transition-colors hover:bg-indigo-100"
+            >
+              Mở
+            </button>
+          </div>
         </form>
       </div>
 
-      <form action={createTodo} className="space-y-3 rounded-2xl border border-indigo-950/5 bg-white p-3 shadow-sm shadow-indigo-950/5">
+      {/* Chỉ nhập tên việc. Việc mới mặc định không có hẹn giờ, muốn nhắc thì
+          chạm vào việc trong danh sách bên dưới để đặt. */}
+      <form action={createTodo} className="rounded-2xl border border-indigo-950/5 bg-white p-3 shadow-sm shadow-indigo-950/5">
         <input type="hidden" name="date" value={selectedDate} />
         <div className="flex items-center gap-2">
           <input
@@ -99,21 +118,6 @@ export default async function TodosPage({
             <Plus className="size-4.5" strokeWidth={2.5} />
           </button>
         </div>
-        <div className="grid grid-cols-2 gap-2 border-t border-indigo-950/5 pt-2">
-          <label className="text-[11px] text-foreground/50">
-            Hoặc hẹn giờ cụ thể
-            <input type="datetime-local" name="remindAt" className="mt-1 block w-full rounded-lg border border-indigo-950/10 bg-white px-2 py-1.5 text-xs text-foreground" />
-          </label>
-          <label className="text-[11px] text-foreground/50">
-            Hoặc nhắc sau
-            <select name="remindAfter" defaultValue="" className="mt-1 block w-full rounded-lg border border-indigo-950/10 bg-white px-2 py-[7px] text-xs text-foreground">
-              <option value="">Không nhắc</option>
-              <option value="30">30 phút</option>
-              <option value="60">1 giờ</option>
-            </select>
-          </label>
-        </div>
-        <p className="text-[11px] text-foreground/35">Giờ hẹn được tính theo giờ Việt Nam. Nhắc sau sẽ tính từ lúc tạo việc.</p>
       </form>
 
       {activeTodos.length === 0 ? (
@@ -123,7 +127,8 @@ export default async function TodosPage({
         </div>
       ) : (
         <section className="space-y-2">
-          <h2 className="text-xs font-semibold tracking-wide text-foreground/40 uppercase">Cần làm — kéo để sắp xếp ưu tiên ({activeTodos.length})</h2>
+          <h2 className="text-xs font-semibold tracking-wide text-foreground/40 uppercase">Cần làm ({activeTodos.length})</h2>
+          <p className="text-[11px] text-foreground/40">Kéo tay nắm để sắp xếp ưu tiên, chạm vào tên việc để hẹn giờ nhắc.</p>
           <TodoList initialItems={serialize(activeTodos)} date={selectedDate} reorderable />
         </section>
       )}
