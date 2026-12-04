@@ -374,3 +374,33 @@ Khi chạy `npm run build`, Next.js báo bản `16.4.2` dính một lỗ hổng 
 **Lint vỡ sau khi nâng cấp, đã sửa:** `eslint-config-next@16.5.0` bật thêm bộ rule của React Compiler, trong đó `react-hooks/set-state-in-effect` báo lỗi ở [todo-list.tsx](src/app/todos/todo-list.tsx) chỗ `useEffect` gọi `setItems` để đồng bộ lại danh sách sau mỗi Server Action. Đã đổi sang cách React khuyến nghị cho tình huống này, là so sánh và chỉnh state ngay trong lúc render thay vì dùng effect, còn effect chỉ còn nhiệm vụ cập nhật ref phục vụ kéo thả. Các màn hình sau nếu cần đồng bộ state theo prop thì dùng luôn cách này, đừng gọi `setState` trong effect.
 
 Đã kiểm tra sau nâng cấp: `npx next --version` trả về đúng `16.5.0`, build thành công và không còn cảnh báo bảo mật, toàn bộ route giữ nguyên kiểu render với `/todos` vẫn là `ƒ (Dynamic)`, `npx eslint` sạch lỗi, `npm run verify:srs` qua hết các phép thử, và các trang `/`, `/todos`, `/todos/stats`, `/decks/new`, `/api/health` đều trả về 200 với dữ liệu thật.
+
+## Thêm màn đăng nhập cho app học tiếng Anh
+
+Từ đầu app chạy không có lớp xác thực nào, mọi request đều được coi là của user ADMIN duy nhất trong database, trong khi app vẫn mở ra internet qua Cloudflare Tunnel. Ai biết tên miền là xem và sửa được dữ liệu. Đây cũng là điều kiện phải xử lý trước khi ghép thêm app thu chi vào cùng tên miền, vì phần thu chi không được thừa hưởng tình trạng này.
+
+### Cách làm
+Phiên đăng nhập là một cookie có chữ ký, không thêm thư viện ngoài và không có bảng session trong database.
+
+- [src/lib/auth.ts](src/lib/auth.ts): nội dung phiên chỉ gồm id người dùng và thời điểm hết hạn, kèm chữ ký HMAC SHA-256 để máy chủ biết chuỗi đó do chính mình phát ra. Toàn bộ file dùng Web Crypto chứ không dùng module `crypto` của Node, nhờ vậy cùng một đoạn mã chạy được cả trong file proxy chạy ở môi trường Edge lẫn trong Server Action. File này cố tình không import Prisma, vì proxy nạp nó ở mỗi request và kéo client database vào sẽ làm proxy không chạy được.
+- [src/proxy.ts](src/proxy.ts): chặn mọi đường dẫn với khách chưa đăng nhập. Đặt ở đây thay vì kiểm tra trong từng page, để trang mới thêm sau này mặc định đã được bảo vệ. Danh sách mở gồm `/login`, `/api/health` cho healthcheck của Docker, `/api/notify` vốn đã có lớp bảo vệ riêng bằng `x-notify-secret`, cùng `/manifest.webmanifest` và `/serwist` của phần PWA.
+- [src/lib/current-user.ts](src/lib/current-user.ts): `getCurrentUser` giữ nguyên chữ ký hàm nên hơn hai mươi chỗ gọi sẵn có không phải sửa gì, chỉ đổi phần thân từ "lấy user ADMIN đầu tiên" sang "đọc phiên, không có thì chuyển về `/login`". Thêm `getSessionUser` trả về `null` cho layout dùng.
+- [src/app/login/](src/app/login/): màn đăng nhập cùng hai Server Action `signIn` và `signOut`. Form hoạt động được cả khi JavaScript chưa kịp tải, nhờ progressive enhancement sẵn có của Server Action.
+- [src/app/layout.tsx](src/app/layout.tsx): thanh trên và thanh tab dưới chỉ hiện khi đã đăng nhập. Nhờ vậy màn đăng nhập dùng chung layout mà vẫn trống trải, không phải tách route group riêng.
+- [src/components/header.tsx](src/components/header.tsx): thêm nút đăng xuất kèm tên người dùng.
+
+### Vài điểm đáng nhớ
+- Next.js 16 đổi tên `middleware` thành `proxy`, file cũ vẫn chạy nhưng build in ra cảnh báo deprecated. Đã đặt thẳng tên mới là `src/proxy.ts` với hàm export tên `proxy`.
+- Khi email không tồn tại, `signIn` vẫn đem mật khẩu so với một hash bcrypt cố định. Nếu không, thời gian trả lời của hai trường hợp khác nhau và người lạ dựa vào đó đoán được email nào có trong hệ thống.
+- Có bộ đếm số lần thử sai giữ trong bộ nhớ tiến trình, tối đa 8 lần cho mỗi email trong 15 phút. Container khởi động lại là mất. Mục đích chỉ là làm chậm việc dò mật khẩu tự động, không phải một lớp chống tấn công đầy đủ.
+- Tham số `next` dùng để quay lại đúng trang sau khi đăng nhập được kiểm tra ở cả page lẫn Server Action, và loại riêng chuỗi bắt đầu bằng hai dấu gạch chéo vì trình duyệt coi đó là đường dẫn tuyệt đối sang tên miền khác.
+
+### Biến môi trường mới
+| Biến | Mô tả |
+|------|-------|
+| `AUTH_SECRET` | Khoá ký cookie phiên, bắt buộc, tối thiểu 32 ký tự. Đổi khoá đồng nghĩa với đăng xuất tất cả mọi người. |
+
+`SEED_USERS` giữ nguyên tên nhưng đổi vai trò: trước đây chỉ để gắn chủ sở hữu dữ liệu, giờ chính là tài khoản đăng nhập. Chạy lại `prisma db seed` với mật khẩu khác cũng là cách đổi mật khẩu. Trong hai file mẫu `.env.example` và `.env.production.example`, giá trị đã được che bằng ba dấu sao.
+
+### Đã kiểm tra
+Chạy bản build thật với database thật, 16 phép thử ở mức HTTP đều đạt: mật khẩu sai và email lạ đều không được cấp phiên, đăng nhập đúng thì cookie trả về có `HttpOnly` và `SameSite=Lax`, có phiên thì mở được `/`, `/todos`, `/todos/stats`, `/decks/new`, cookie bị sửa chữ ký hoặc bị thay id người dùng đều bị đẩy về `/login`, đã đăng nhập mà vào `/login` thì bị đẩy về trang chủ, màn đăng nhập không kèm thanh tab, và `/api/health` vẫn mở cho healthcheck.

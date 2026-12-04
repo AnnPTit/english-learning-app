@@ -4,6 +4,7 @@ import { Providers } from "@/components/providers";
 import { Header } from "@/components/header";
 import { BottomNav } from "@/components/bottom-nav";
 import { ViewportHeightFix } from "@/components/viewport-height-fix";
+import { getSessionUser } from "@/lib/current-user";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -39,7 +40,12 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // Thanh trên và thanh tab dưới chỉ có nghĩa khi đã đăng nhập. Nhờ vậy màn
+  // đăng nhập dùng chung layout này mà vẫn hiện ra trống trải, không cần tách
+  // thành một route group riêng.
+  const user = await getSessionUser();
+
   return (
     <html
       lang="vi"
@@ -48,9 +54,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex h-[var(--app-height)] flex-col overflow-y-auto">
         <ViewportHeightFix />
         <Providers>
-          <Header />
+          {user && <Header userName={user.name} />}
           {children}
-          <BottomNav />
+          {user && <BottomNav />}
         </Providers>
       </body>
     </html>
