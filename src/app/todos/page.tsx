@@ -36,6 +36,7 @@ export default async function TodosPage({
       createdAt: todo.createdAt.toISOString(),
       remindAt: todo.remindAt?.toISOString() ?? null,
       remindedAt: todo.remindedAt?.toISOString() ?? null,
+      repeatUntilCompleted: todo.repeatUntilCompleted,
     }));
 
   const isToday = selectedDate === today;

@@ -83,6 +83,7 @@ model Todo {
   sortOrder Int      @default(0)
   remindAt  DateTime?
   remindedAt DateTime?
+  repeatUntilCompleted Boolean @default(false)
   createdAt DateTime @default(now())
 
   @@index([userId, date, sortOrder])

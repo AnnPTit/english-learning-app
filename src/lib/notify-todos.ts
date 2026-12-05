@@ -70,7 +70,7 @@ export async function notifyDueTodos(): Promise<NotifyResult> {
       completed: false,
       skipped: false,
       remindAt: { not: null, lte: now },
-      remindedAt: null,
+      OR: [{ repeatUntilCompleted: true }, { remindedAt: null }],
     },
     orderBy: [{ remindAt: "asc" }, { createdAt: "asc" }],
   });
@@ -80,7 +80,7 @@ export async function notifyDueTodos(): Promise<NotifyResult> {
   }
 
   const lines = dueTodos.map((todo) =>
-    `• <b>${escapeTelegramHtml(todo.title)}</b> — ${formatDateTimeVi(todo.remindAt!)}`,
+    `• <b>${escapeTelegramHtml(todo.title)}</b> — ${formatDateTimeVi(todo.remindAt!)}${todo.repeatUntilCompleted ? " · sẽ nhắc lại sau 5 phút" : ""}`,
   );
   const text = [
     "⏰ <b>Đến giờ làm việc này</b>",
@@ -95,10 +95,17 @@ export async function notifyDueTodos(): Promise<NotifyResult> {
     return { ok: false, message: `Gửi Telegram thất bại: ${result.error}` };
   }
 
-  await prisma.todo.updateMany({
-    where: { id: { in: dueTodos.map((todo) => todo.id) }, remindedAt: null },
-    data: { remindedAt: now },
-  });
+  await prisma.$transaction(
+    dueTodos.map((todo) => {
+      const nextRemindAt = todo.repeatUntilCompleted
+        ? new Date(todo.remindAt!.getTime() + (Math.floor((now.getTime() - todo.remindAt!.getTime()) / (5 * 60_000)) + 1) * 5 * 60_000)
+        : todo.remindAt;
+      return prisma.todo.updateMany({
+        where: { id: todo.id, completed: false, skipped: false, remindAt: todo.remindAt },
+        data: { remindedAt: now, ...(todo.repeatUntilCompleted ? { remindAt: nextRemindAt } : {}) },
+      });
+    }),
+  );
 
   return { ok: true, message: `Đã nhắc ${dueTodos.length} việc đến hạn`, pendingCount: dueTodos.length };
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "Todo" ADD COLUMN "repeatUntilCompleted" BOOLEAN NOT NULL DEFAULT false;

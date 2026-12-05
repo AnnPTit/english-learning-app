@@ -39,7 +39,11 @@ export async function toggleTodo(todoId: string) {
 
   await prisma.todo.update({
     where: { id: todoId },
-    data: { completed: !todo.completed, skipped: false },
+    data: {
+      completed: !todo.completed,
+      skipped: false,
+      ...(!todo.completed ? { remindedAt: null } : {}),
+    },
   });
   revalidatePath("/todos");
   revalidatePath("/todos/stats");
@@ -73,9 +77,13 @@ export async function setTodoReminder(todoId: string, formData: FormData) {
   if (todo.userId !== user.id) throw new Error("Không có quyền sửa việc này");
 
   const remindAt = parseDateTimeLocalVi(String(formData.get("remindAt") ?? ""));
+  const repeatUntilCompleted = formData.get("repeatUntilCompleted") === "on";
+  if (repeatUntilCompleted && !remindAt) {
+    throw new Error("Hãy chọn thời gian nhắc trước khi bật lặp nhắc");
+  }
   await prisma.todo.update({
     where: { id: todoId },
-    data: { remindAt, remindedAt: null },
+    data: { remindAt, remindedAt: null, repeatUntilCompleted: repeatUntilCompleted && !!remindAt },
   });
   revalidatePath("/todos");
 }
@@ -88,7 +96,11 @@ export async function setTodoReminderAfter(todoId: string, minutes: number) {
 
   await prisma.todo.update({
     where: { id: todoId },
-    data: { remindAt: new Date(Date.now() + minutes * 60_000), remindedAt: null },
+    data: {
+      remindAt: new Date(Date.now() + minutes * 60_000),
+      remindedAt: null,
+      repeatUntilCompleted: false,
+    },
   });
   revalidatePath("/todos");
 }
@@ -98,7 +110,10 @@ export async function clearTodoReminder(todoId: string) {
   const todo = await prisma.todo.findUniqueOrThrow({ where: { id: todoId } });
   if (todo.userId !== user.id) throw new Error("Không có quyền sửa việc này");
 
-  await prisma.todo.update({ where: { id: todoId }, data: { remindAt: null, remindedAt: null } });
+  await prisma.todo.update({
+    where: { id: todoId },
+    data: { remindAt: null, remindedAt: null, repeatUntilCompleted: false },
+  });
   revalidatePath("/todos");
 }
 

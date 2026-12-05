@@ -33,6 +33,7 @@ export type TodoItemData = {
   createdAt: string;
   remindAt: string | null;
   remindedAt: string | null;
+  repeatUntilCompleted: boolean;
 };
 
 /**
@@ -252,9 +253,13 @@ export function TodoList({
               <span>Ngày tạo: {formatDateTimeVi(todo.createdAt)}</span>
               {todo.remindAt && (
                 <span className={todo.remindedAt ? "text-emerald-600" : "text-brand-dark"}>
-                  {todo.remindedAt
-                    ? `Đã nhắc ${formatDateTimeVi(todo.remindedAt)}`
-                    : `Nhắc lúc ${formatDateTimeVi(todo.remindAt)}`}
+                  {todo.repeatUntilCompleted
+                    ? todo.remindedAt
+                      ? `Lặp mỗi 5 phút · nhắc tiếp ${formatDateTimeVi(todo.remindAt)}`
+                      : `Lặp mỗi 5 phút từ ${formatDateTimeVi(todo.remindAt)}`
+                    : todo.remindedAt
+                      ? `Đã nhắc ${formatDateTimeVi(todo.remindedAt)}`
+                      : `Nhắc lúc ${formatDateTimeVi(todo.remindAt)}`}
                 </span>
               )}
               {showAssignedDate && (
@@ -309,6 +314,15 @@ export function TodoList({
                       Lưu
                     </button>
                   </div>
+                  <label className="flex cursor-pointer items-start gap-2 py-1 text-xs text-foreground/60">
+                    <input
+                      type="checkbox"
+                      name="repeatUntilCompleted"
+                      defaultChecked={todo.repeatUntilCompleted}
+                      className="mt-0.5 size-4 accent-indigo-600"
+                    />
+                    <span>Lặp lại mỗi 5 phút đến khi đánh dấu hoàn thành</span>
+                  </label>
                 </form>
               </div>
             )}

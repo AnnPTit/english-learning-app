@@ -44,6 +44,10 @@ next-env.d.ts
 
 /src/generated/prisma
 
+# Local Codex skills and generated Graphify code maps
+/.codex/
+/graphify-out/
+
 # sqlite database files
 *.db
 *.db-journal
