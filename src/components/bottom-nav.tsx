@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpenText, ListTodo } from "lucide-react";
+import { BookOpenText, ListTodo, GraduationCap } from "lucide-react";
 
 const TABS = [
-  { href: "/", label: "Học", icon: BookOpenText, match: (p: string) => p === "/" || p.startsWith("/decks") },
+  { href: "/", label: "Bộ từ", icon: BookOpenText, match: (p: string) => p === "/" || p.startsWith("/decks") },
+  { href: "/vocabulary", label: "Học", icon: GraduationCap, match: (p: string) => p.startsWith("/vocabulary") },
   { href: "/todos", label: "Việc cần làm", icon: ListTodo, match: (p: string) => p.startsWith("/todos") },
 ];
 

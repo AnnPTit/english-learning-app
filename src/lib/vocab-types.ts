@@ -1,0 +1,10 @@
+export type VocabWord = { term: string; partOfSpeech: string; ipa: string; meaningVi: string; synonyms: string[]; context: string; exampleEn: string; exampleVi: string };
+export type VocabLesson = { title: string; words: VocabWord[]; multipleChoice: { question: string; options: string[]; answer: number; explanation: string }[]; fillBlanks: { sentence: string; answer: string }[]; writingPrompts: string[] };
+export type VocabGrade = { score: number; multipleChoice: { correct: boolean; feedback: string }[]; fillBlanks: { correct: boolean; expected: string; feedback: string }[]; writing: { score: number; errors: string[]; suggested: string; feedback: string }[]; summary: string };
+
+export function validLesson(x: unknown): x is VocabLesson {
+  if (!x || typeof x !== 'object') return false;
+  const v=x as VocabLesson;
+  return typeof v.title==='string' && Array.isArray(v.words) && v.words.length===5 && v.words.every(w=>w && ['term','partOfSpeech','ipa','meaningVi','context','exampleEn','exampleVi'].every(k=>typeof (w as unknown as Record<string,unknown>)[k]==='string') && Array.isArray(w.synonyms) && w.synonyms.every(s=>typeof s==='string')) && Array.isArray(v.multipleChoice) && v.multipleChoice.length===5 && v.multipleChoice.every(q=>typeof q.question==='string' && Array.isArray(q.options) && q.options.length===4 && q.options.every(o=>typeof o==='string') && Number.isInteger(q.answer) && q.answer>=0 && q.answer<=3 && typeof q.explanation==='string') && Array.isArray(v.fillBlanks) && v.fillBlanks.length===5 && v.fillBlanks.every(q=>typeof q.sentence==='string' && (q.sentence.match(/___/g)||[]).length===1 && typeof q.answer==='string') && Array.isArray(v.writingPrompts) && v.writingPrompts.length===5 && v.writingPrompts.every(p=>typeof p==='string');
+}
+export function validGrade(x: unknown): x is VocabGrade { if(!x||typeof x!=='object') return false; const v=x as VocabGrade; return Number.isFinite(v.score)&&v.score>=0&&v.score<=100&&Array.isArray(v.multipleChoice)&&v.multipleChoice.length===5&&Array.isArray(v.fillBlanks)&&v.fillBlanks.length===5&&Array.isArray(v.writing)&&v.writing.length===5&&typeof v.summary==='string'; }

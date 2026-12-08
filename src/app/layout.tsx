@@ -49,6 +49,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="vi"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-[var(--app-height)] antialiased`}
     >
       <body className="flex h-[var(--app-height)] flex-col overflow-y-auto">
