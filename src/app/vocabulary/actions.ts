@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/current-user";
 import {
+  findDuplicateTerms,
   importLegacyHistory,
   saveGrade,
   startSession,
+  type DuplicateTerm,
   type LegacyEntry,
   type MigrationResult,
   type VocabSourceValue,
@@ -65,4 +67,11 @@ export async function migrateLegacyHistory(entries: LegacyEntry[]): Promise<Migr
   revalidatePath("/vocabulary");
   revalidatePath("/");
   return result;
+}
+
+/** Những từ trong bài học định nạp mà người dùng đã học rồi. */
+export async function findLearnedDuplicates(terms: string[]): Promise<DuplicateTerm[]> {
+  const user = await getCurrentUser();
+  if (!Array.isArray(terms)) return [];
+  return findDuplicateTerms(user.id, terms.filter((t) => typeof t === "string").slice(0, 50));
 }
