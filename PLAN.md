@@ -460,3 +460,26 @@ Nhánh này đứng trên nhánh tối ưu tốc độ phản hồi, nên vài c
 
 ### Đã kiểm tra
 Thêm `npm run verify:vocab`, chạy 21 phép thử trên một tài khoản tạm rồi tự dọn: luật kiểm tra dữ liệu bắt đúng từng loại lỗi, bộ thẻ được tạo tự động, 5 từ sinh 5 thẻ, từ gặp lại không sinh thẻ hay dòng thứ hai, danh sách loại trừ lấy từ mới nhất trước, không chấm nhờ được vào buổi học của người khác, và việc chuyển dữ liệu cũ nhận bản tốt rồi bỏ qua bản hỏng mà vẫn giữ đúng ngày và điểm cũ. Ngoài ra `npx eslint` sạch lỗi và `npm run build` thành công.
+
+## Học từ vựng: nạp bài học và nhờ AI bên ngoài chấm
+
+Đợt 2 của [US-01](docs/US-01-import-export-tu-vung.md). Cách gọi AI sẵn có trong app vẫn giữ nguyên, không đổi gì. Đợt này chỉ thêm một lối đi song song cho người dùng muốn nhờ một AI mạnh hơn, vì mô hình miễn phí mà app đang gọi vừa chậm vừa hay trả về dữ liệu sai dạng.
+
+### Những thay đổi đã làm
+- [src/lib/vocab-prompts.ts](src/lib/vocab-prompts.ts): gom toàn bộ prompt và mô tả định dạng về một chỗ. Route gọi AI của app và nút sao chép prompt cho người dùng đọc chung một nguồn, nên hai bên không thể lệch nhau khi sửa một bên.
+- [src/app/vocabulary/import-lesson.tsx](src/app/vocabulary/import-lesson.tsx): sao chép prompt, dán JSON hoặc chọn tệp, bấm kiểm tra rồi xem trước bài học trước khi dùng. Dữ liệu hỏng thì liệt kê từng chỗ sai kèm nút sao chép yêu cầu sửa để gửi lại cho AI.
+- [src/app/vocabulary/export-answers.tsx](src/app/vocabulary/export-answers.tsx): sao chép hoặc tải về gói dữ liệu gồm tiêu chí chấm, nội dung bài học và bài làm, rồi dán JSON kết quả chấm về để lưu.
+- [src/app/vocabulary/vocab-ui.tsx](src/app/vocabulary/vocab-ui.tsx): các mảnh giao diện dùng chung cho hai màn trên.
+- [src/app/api/vocabulary/route.ts](src/app/api/vocabulary/route.ts): chuyển sang dùng prompt từ file chung, route gọn lại còn phần điều phối.
+- Màn nạp bài học chạy `normalizeLesson` trước khi kiểm tra, dùng lại đúng hàm mà server dùng cho phản hồi của model. Gemini cũng mắc đúng những lệch định dạng đó, nên sửa sẵn thì người dùng đỡ phải quay lại xin AI sửa.
+
+### Vài điểm đáng nhớ
+- **Hai luồng đi qua đúng một bộ luật kiểm tra.** Bài học do app sinh và bài học người dùng nạp vào đều phải qua `checkLesson`, kết quả chấm cũng vậy. Nếu tách thành hai bộ luật thì sớm muộn một bên sẽ nhận dữ liệu mà bên kia từ chối.
+- **Từ trùng là cảnh báo, không phải lỗi.** Bài học có từ đã học vẫn dùng được, chỉ hiện nhãn *đã học* kèm ngày để người dùng tự quyết. Chặn hẳn thì một từ trùng làm hỏng cả bài, mà xin AI đổi lại tốn thêm một lượt.
+- **So trùng chuẩn hoá chữ hoa và khoảng trắng.** `Deploy` và `deploy` được coi là một từ, nhờ `normalizeTerm` dùng chung với khoá `(userId, termKey)` trong database.
+- **Giới hạn 256 KB cho mỗi lần dán hoặc chọn tệp.** Một bài học đúng dạng chỉ cỡ vài KB, nên ngưỡng này đủ rộng cho mọi trường hợp thật mà vẫn chặn được việc dán nhầm một tệp lớn làm treo trình duyệt.
+- **Lưu kết quả chấm lần hai là ghi đè.** Buổi học đã có điểm thì nút đổi chữ thành *Ghi đè kết quả cũ*, để người dùng biết trước là bản cũ sẽ mất chứ không phải lưu thêm một bản.
+- **Hai kiểu prompt chấm, cố ý khác nhau.** `buildInternalGradingPrompt` dùng khi app tự chấm: Part 1 và Part 2 đã xong bằng code nên chỉ gửi AI những câu còn phân vân, và AI trả về một phần kết quả kèm id. `buildGradingPrompt` dùng khi nhờ AI bên ngoài: bên đó không chạy được code của app nên phải nhận cả bài học lẫn bài làm và trả về trọn một `VocabGrade`. Cả hai nằm chung một file để khi schema đổi thì thấy ngay là phải sửa mấy chỗ.
+
+### Đã kiểm tra
+`npm run verify:vocab` lên 32 phép thử và `npm run verify:grading` 33 phép thử đều đạt, `npx eslint` sạch lỗi, `npm run build` thành công. Chạy bản build thật trên trình duyệt ở khổ màn hình điện thoại và đi hết một vòng: dán JSON thiếu trường thì hiện đúng bốn chỗ sai theo tên trường kèm nút sao chép yêu cầu sửa, dán JSON đúng thì xem trước được năm từ rồi nạp vào màn học và buổi học hiện ngay trong lịch sử, dán kết quả chấm thì điểm và nhận xét từng câu hiện ra và nút đổi thành ghi đè, nạp lại một bài có hai từ đã học thì cả hai đều mang nhãn đã học kèm ngày, trong đó một từ viết hoa chữ đầu vẫn bị bắt trùng.

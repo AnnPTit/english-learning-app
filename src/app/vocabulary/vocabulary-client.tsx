@@ -2,10 +2,12 @@
 
 import { useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { LoaderCircle, Volume2 } from "lucide-react";
+import { ClipboardPaste, LoaderCircle, Volume2 } from "lucide-react";
 import type { SessionSummary } from "@/lib/vocab-store";
 import type { VocabGrade, VocabLesson } from "@/lib/vocab-types";
 import { migrateLegacyHistory, recordGrade, startLessonSession } from "./actions";
+import { ExportAnswers } from "./export-answers";
+import { ImportLesson } from "./import-lesson";
 
 /** Khoá localStorage của bản cũ, khi lịch sử còn nằm trong trình duyệt. */
 const LEGACY_KEY = "daily-vocabulary-history-v1";
@@ -25,6 +27,7 @@ export default function VocabularyClient({ sessions, learnedTerms }: Props) {
   const [grade, setGrade] = useState<VocabGrade | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [showImport, setShowImport] = useState(false);
 
   const [mc, setMc] = useState<number[]>(Array(ITEMS).fill(-1));
   const [fill, setFill] = useState<string[]>(Array(ITEMS).fill(""));
@@ -98,14 +101,26 @@ export default function VocabularyClient({ sessions, learnedTerms }: Props) {
           <h1 className="text-xl font-semibold">Học từ vựng hàng ngày</h1>
           <p className="text-sm text-foreground/55">TOEIC 550 · Tiếng Anh cho Java/IT</p>
         </div>
-        <button
-          disabled={busy}
-          onClick={generate}
-          className="flex shrink-0 items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-dark disabled:opacity-50"
-        >
-          {busy && <LoaderCircle className="size-4 animate-spin" />}
-          {busy ? "Đang xử lý" : "Tạo bài học mới"}
-        </button>
+        <div className="flex shrink-0 flex-col items-end gap-1.5">
+          <button
+            disabled={busy}
+            onClick={generate}
+            className="flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-dark disabled:opacity-50"
+          >
+            {busy && <LoaderCircle className="size-4 animate-spin" />}
+            {busy ? "Đang xử lý" : "Tạo bằng AI của app"}
+          </button>
+          {/* Hai lối vào đứng ngang nhau, không giấu lối nào sau menu. */}
+          <button
+            type="button"
+            onClick={() => setShowImport((open) => !open)}
+            aria-expanded={showImport}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-dark underline underline-offset-2"
+          >
+            <ClipboardPaste className="size-3.5" />
+            {showImport ? "Đóng phần nạp bài học" : "Nạp bài học có sẵn"}
+          </button>
+        </div>
       </header>
 
       <LegacyMigration onDone={() => router.refresh()} />
@@ -116,10 +131,28 @@ export default function VocabularyClient({ sessions, learnedTerms }: Props) {
         </p>
       )}
 
-      {!lesson && (
+      {showImport && (
+        <ImportLesson
+          learnedTerms={learnedTerms}
+          onUse={(imported, id) => {
+            setLesson(imported);
+            setSessionId(id);
+            setGrade(null);
+            setMc(Array(ITEMS).fill(-1));
+            setFill(Array(ITEMS).fill(""));
+            setWriting(Array(ITEMS).fill(""));
+            setShowImport(false);
+            setError("");
+            router.refresh();
+          }}
+        />
+      )}
+
+      {!lesson && !showImport && (
         <section className={`${CARD} text-sm text-foreground/70`}>
-          Tạo bài học để nhận 5 từ mới, luyện tập và được chấm điểm. Các từ đã học sẽ tự vào bộ thẻ
-          Từ vựng hàng ngày để ôn lại theo lịch.
+          Nhận 5 từ mới, luyện tập và được chấm điểm. Bạn chọn để app gọi AI, hoặc tự nạp bài học
+          sinh sẵn ở AI khác cho nhanh. Các từ đã học sẽ tự vào bộ thẻ Từ vựng hàng ngày để ôn lại
+          theo lịch.
         </section>
       )}
 
@@ -220,6 +253,20 @@ export default function VocabularyClient({ sessions, learnedTerms }: Props) {
             {busy && <LoaderCircle className="size-4 animate-spin" />}
             {busy ? "Đang chấm" : "Nộp bài và chấm điểm"}
           </button>
+
+          {sessionId && (
+            <ExportAnswers
+              lesson={lesson}
+              answers={{ multipleChoice: mc, fillBlanks: fill, writing }}
+              sessionId={sessionId}
+              alreadyGraded={grade !== null}
+              onGraded={(imported) => {
+                setGrade(imported);
+                setError("");
+                router.refresh();
+              }}
+            />
+          )}
 
           {grade && (
             <section className={`${CARD} space-y-2`}>
