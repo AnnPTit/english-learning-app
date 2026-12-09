@@ -6,8 +6,8 @@
  */
 
 import { acceptAiGrading, buildGrade, normalizeAnswer, planGrading, readAnswers } from "@/lib/vocab-grading";
-import { describeLessonProblem, normalizeLesson, validLesson, type VocabLesson } from "@/lib/vocab-types";
-import { parseJson } from "@/lib/cloudflare-ai";
+import { checkLesson, normalizeLesson, validLesson, type VocabLesson } from "@/lib/vocab-types";
+import { parseAiJson } from "@/lib/vocab-json";
 
 let passed = 0;
 let failed = 0;
@@ -78,14 +78,15 @@ console.log("\nChuan hoa bai hoc model tra ve");
   check("gop \"_____\" thanh \"___\"", fixed.fillBlanks[0].sentence === "We need ___ today.");
   check("duc lo khi model quen dat ___", fixed.fillBlanks[1].sentence.includes("___"));
   check("de dat cau dang object van doc duoc", fixed.writingPrompts[0] === "Dat cau voi invoice.");
-  check("bai hoc sau chuan hoa la hop le", validLesson(fixed), describeLessonProblem(fixed) ?? "");
+  const verdict = checkLesson(fixed);
+  check("bai hoc sau chuan hoa la hop le", validLesson(fixed), verdict.ok ? "" : verdict.errors.join("; "));
 }
 
 console.log("\nBoc JSON khoi phan hoi lan chu");
 {
-  check("bo khoi ```json", (parseJson('```json\n{"a":1}\n```') as { a: number }).a === 1);
-  check("bo chu truoc va sau", (parseJson('Day la ket qua: {"a":2} Cam on!') as { a: number }).a === 2);
-  check("bo dau phay thua", (parseJson('Ket qua: {"a":[1,2,],}') as { a: number[] }).a.length === 2);
+  check("bo khoi ```json", (parseAiJson('```json\n{"a":1}\n```') as { a: number }).a === 1);
+  check("bo chu truoc va sau", (parseAiJson('Day la ket qua: {"a":2} Cam on!') as { a: number }).a === 2);
+  check("bo dau phay thua", (parseAiJson('Ket qua: {"a":[1,2,],}') as { a: number[] }).a.length === 2);
 }
 
 console.log("\nDoc bai lam");

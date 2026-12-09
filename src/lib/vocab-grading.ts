@@ -11,11 +11,10 @@
  * - Part 3 (đặt câu): AI chấm, trừ câu bỏ trống được 0 điểm ngay.
  */
 
-import { ITEMS_PER_PART, type VocabGrade, type VocabLesson } from "@/lib/vocab-types";
+import { ITEMS_PER_PART, WRITING_MAX_SCORE, type VocabGrade, type VocabLesson } from "@/lib/vocab-types";
 import type { AcceptResult } from "@/lib/cloudflare-ai";
 
 export const POINTS_PER_OBJECTIVE_ITEM = 5;
-export const MAX_WRITING_SCORE = 10;
 
 export type VocabAnswers = { multipleChoice: number[]; fillBlanks: string[]; writing: string[] };
 
@@ -102,7 +101,7 @@ export function planGrading(lesson: VocabLesson, answers: VocabAnswers) {
 function toScore(value: unknown): number {
   const number = typeof value === "string" ? Number.parseFloat(value) : value;
   if (typeof number !== "number" || !Number.isFinite(number)) return Number.NaN;
-  return Math.round(Math.min(MAX_WRITING_SCORE, Math.max(0, number)));
+  return Math.round(Math.min(WRITING_MAX_SCORE, Math.max(0, number)));
 }
 
 function toBoolean(value: unknown): boolean | null {

@@ -28,6 +28,9 @@ model User {
   decks      Deck[]
   reviewLogs ReviewLog[]
   todos      Todo[]
+
+  vocabSessions VocabSession[]
+  vocabWords    VocabLearnedWord[]
 }
 
 model Deck {
@@ -57,35 +60,84 @@ model Card {
 
 // Trạng thái ôn tập SM-2 hiện tại của một user cho một card (không phải lịch sử từng lần ôn).
 model ReviewLog {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   userId         String
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   cardId         String
-  card           Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
-  repetition     Int      @default(0)
-  easeFactor     Float    @default(2.5)
-  interval       Int      @default(0)
-  dueDate        DateTime @default(now())
+  card           Card      @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  repetition     Int       @default(0)
+  easeFactor     Float     @default(2.5)
+  interval       Int       @default(0)
+  dueDate        DateTime  @default(now())
   lastReviewedAt DateTime?
-  updatedAt      DateTime @updatedAt
+  updatedAt      DateTime  @updatedAt
 
   @@unique([userId, cardId])
 }
 
 model Todo {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title     String
-  completed Boolean  @default(false)
-  skipped   Boolean  @default(false)
-  date      String // "YYYY-MM-DD" theo giờ Việt Nam (UTC+7) — ngày việc này thuộc về
-  sortOrder Int      @default(0)
-  remindAt  DateTime?
-  remindedAt DateTime?
-  repeatUntilCompleted Boolean @default(false)
-  createdAt DateTime @default(now())
+  id                   String    @id @default(cuid())
+  userId               String
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title                String
+  completed            Boolean   @default(false)
+  skipped              Boolean   @default(false)
+  date                 String // "YYYY-MM-DD" theo giờ Việt Nam (UTC+7) — ngày việc này thuộc về
+  sortOrder            Int       @default(0)
+  remindAt             DateTime?
+  remindedAt           DateTime?
+  repeatUntilCompleted Boolean   @default(false)
+  createdAt            DateTime  @default(now())
 
   @@index([userId, date, sortOrder])
   @@index([completed, skipped, remindAt, remindedAt])
+}
+
+/// Nguồn của một bài học hoặc một lần chấm điểm.
+enum VocabSource {
+  APP /// do AI mà server gọi sinh ra hoặc chấm
+  IMPORT /// người dùng nạp vào từ một AI bên ngoài
+}
+
+/// Một buổi học từ vựng: bài học, bài làm, và kết quả chấm.
+///
+/// Bài học lưu nguyên văn dạng JSON vì nó là dữ liệu để đọc lại, không phải thứ
+/// cần truy vấn theo từng trường. Việc tra từ đã học thì dùng VocabLearnedWord.
+model VocabSession {
+  id           String       @id @default(cuid())
+  userId       String
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title        String
+  lessonJson   String // VocabLesson
+  answersJson  String? // bài làm, rỗng khi chưa nộp
+  gradeJson    String? // VocabGrade, rỗng khi chưa chấm
+  score        Int? // rút từ gradeJson để xếp hạng và thống kê khỏi phải parse
+  lessonSource VocabSource
+  gradeSource  VocabSource?
+  createdAt    DateTime     @default(now())
+  gradedAt     DateTime?
+
+  @@index([userId, createdAt])
+}
+
+/// Một từ người dùng đã học, mỗi từ đúng một dòng.
+///
+/// Tách khỏi VocabSession để việc so trùng là một truy vấn có chỉ mục, thay vì
+/// phải đọc và parse toàn bộ lịch sử.
+model VocabLearnedWord {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  term       String // nguyên văn, để hiển thị
+  termKey    String // term đã chuẩn hoá, để so trùng
+  // Thẻ tương ứng trong bộ "Từ vựng hàng ngày". Cố ý không khai báo quan hệ
+  // khoá ngoại tới Card: xoá một deck sẽ cascade xoá Card của nó, mà lịch sử
+  // học thì không nên mất theo. Chỗ đọc phải chấp nhận id trỏ tới thẻ đã xoá.
+  cardId     String?
+  sessionId  String? // buổi học đầu tiên gặp từ này
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @updatedAt
+
+  @@unique([userId, termKey])
+  @@index([userId, createdAt])
 }

@@ -1,0 +1,225 @@
+import { prisma } from "@/lib/prisma";
+import { ensureCardsForWords } from "@/lib/vocab-cards";
+import {
+  checkGrade,
+  checkLesson,
+  normalizeTerm,
+  type VocabGrade,
+  type VocabLesson,
+} from "@/lib/vocab-types";
+
+/**
+ * Nơi duy nhất chạm database cho phần học từ vựng.
+ *
+ * Bài học lưu nguyên văn dạng JSON vì nó là dữ liệu để đọc lại, không phải thứ
+ * cần truy vấn theo từng trường. Việc tra từ đã học đi qua bảng
+ * VocabLearnedWord, nơi mỗi từ đúng một dòng và có chỉ mục.
+ */
+
+export type VocabSourceValue = "APP" | "IMPORT";
+
+/** Một dòng trong danh sách lịch sử học. Đã sẵn sàng gửi xuống client. */
+export type SessionSummary = {
+  id: string;
+  createdAt: string;
+  title: string;
+  terms: string[];
+  score: number | null;
+  lessonSource: VocabSourceValue;
+  gradeSource: VocabSourceValue | null;
+};
+
+/** Một từ đã học trùng với từ đang định nạp vào. */
+export type DuplicateTerm = { term: string; learnedAt: string };
+
+/** Số từ đã học tối đa gửi kèm prompt, để prompt không phình vô hạn. */
+export const MAX_EXCLUDED_TERMS = 500;
+
+function parseLesson(json: string): VocabLesson | null {
+  try {
+    const value = JSON.parse(json);
+    return checkLesson(value).ok ? (value as VocabLesson) : null;
+  } catch {
+    // Bản ghi cũ sinh ra bởi phiên bản schema trước có thể không còn hợp lệ.
+    return null;
+  }
+}
+
+/**
+ * Các từ đã học gần đây nhất, dùng làm danh sách loại trừ khi sinh bài mới.
+ *
+ * Cố ý sắp theo thời gian giảm dần rồi mới cắt. Phiên bản trước cắt 500 phần tử
+ * đầu của một mảng xếp tăng dần, nên khi lịch sử vượt 500 từ thì chính những từ
+ * vừa học lại rơi khỏi danh sách và AI bắt đầu lặp lại chúng.
+ */
+export async function listLearnedTerms(userId: string, limit = MAX_EXCLUDED_TERMS): Promise<string[]> {
+  const rows = await prisma.vocabLearnedWord.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    take: limit,
+    select: { term: true },
+  });
+  return rows.map((row) => row.term);
+}
+
+/** Những từ trong danh sách truyền vào mà người dùng đã học rồi. */
+export async function findDuplicateTerms(userId: string, terms: string[]): Promise<DuplicateTerm[]> {
+  const keys = [...new Set(terms.map(normalizeTerm).filter(Boolean))];
+  if (keys.length === 0) return [];
+
+  const rows = await prisma.vocabLearnedWord.findMany({
+    where: { userId, termKey: { in: keys } },
+    select: { term: true, createdAt: true },
+    orderBy: { createdAt: "asc" },
+  });
+  return rows.map((row) => ({ term: row.term, learnedAt: row.createdAt.toISOString() }));
+}
+
+/** Lịch sử học, mới nhất trước. */
+export async function listSessions(userId: string, limit = 60): Promise<SessionSummary[]> {
+  const rows = await prisma.vocabSession.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    take: limit,
+  });
+
+  return rows.map((row) => ({
+    id: row.id,
+    createdAt: row.createdAt.toISOString(),
+    title: row.title,
+    terms: parseLesson(row.lessonJson)?.words.map((word) => word.term) ?? [],
+    score: row.score,
+    lessonSource: row.lessonSource as VocabSourceValue,
+    gradeSource: (row.gradeSource as VocabSourceValue | null) ?? null,
+  }));
+}
+
+/**
+ * Ghi nhận một bài học vừa được mở, dù do AI của app sinh hay người dùng nạp
+ * vào: tạo buổi học, ghi các từ vào danh sách đã học, và tạo thẻ để ôn.
+ *
+ * Các bước chạy tuần tự chứ không trong một transaction, vì chúng đều viết lại
+ * được mà không sinh dữ liệu thừa: khoá `(userId, termKey)` là duy nhất nên
+ * việc ghi từ là upsert, còn việc tạo thẻ thì kiểm tra thẻ sẵn có trước. Chạy
+ * lại sau một lần hỏng giữa chừng cho ra đúng kết quả cũ.
+ */
+export async function startSession(
+  userId: string,
+  lesson: VocabLesson,
+  lessonSource: VocabSourceValue,
+  createdAt?: Date,
+): Promise<string> {
+  const session = await prisma.vocabSession.create({
+    data: {
+      userId,
+      title: lesson.title,
+      lessonJson: JSON.stringify(lesson),
+      lessonSource,
+      ...(createdAt ? { createdAt } : {}),
+    },
+    select: { id: true },
+  });
+
+  const keys = lesson.words.map((word) => normalizeTerm(word.term));
+  const existing = await prisma.vocabLearnedWord.findMany({
+    where: { userId, termKey: { in: keys } },
+    select: { termKey: true, cardId: true },
+  });
+  const linked = new Map(
+    existing.filter((row) => row.cardId).map((row) => [row.termKey, row.cardId as string]),
+  );
+
+  const links = await ensureCardsForWords(userId, lesson.words, linked);
+  const cardByKey = new Map(links.map((link) => [link.termKey, link.cardId]));
+
+  for (const word of lesson.words) {
+    const termKey = normalizeTerm(word.term);
+    await prisma.vocabLearnedWord.upsert({
+      where: { userId_termKey: { userId, termKey } },
+      // Từ gặp lại chỉ cập nhật thẻ và thời điểm gặp. Giữ nguyên sessionId và
+      // createdAt của lần đầu, vì đó là thứ hiển thị trong cảnh báo trùng.
+      update: { cardId: cardByKey.get(termKey) ?? null },
+      create: {
+        userId,
+        term: word.term.trim(),
+        termKey,
+        cardId: cardByKey.get(termKey) ?? null,
+        sessionId: session.id,
+        ...(createdAt ? { createdAt } : {}),
+      },
+    });
+  }
+
+  return session.id;
+}
+
+/** Lưu bài làm và kết quả chấm cho một buổi học đã mở. */
+export async function saveGrade(
+  userId: string,
+  sessionId: string,
+  answers: unknown,
+  grade: VocabGrade,
+  gradeSource: VocabSourceValue,
+): Promise<void> {
+  if (!checkGrade(grade).ok) throw new Error("Kết quả chấm không đúng cấu trúc.");
+
+  // Lọc theo cả userId để không ai chấm nhờ vào buổi học của người khác.
+  const result = await prisma.vocabSession.updateMany({
+    where: { id: sessionId, userId },
+    data: {
+      answersJson: JSON.stringify(answers),
+      gradeJson: JSON.stringify(grade),
+      score: Math.round(grade.score),
+      gradeSource,
+      gradedAt: new Date(),
+    },
+  });
+
+  if (result.count === 0) throw new Error("Không tìm thấy buổi học này.");
+}
+
+/** Buổi học cũ đọc ra từ localStorage, trước khi được chuyển vào database. */
+export type LegacyEntry = { date?: unknown; lesson?: unknown; answers?: unknown; grade?: unknown };
+
+export type MigrationResult = { imported: number; skipped: number };
+
+/**
+ * Chuyển lịch sử cũ trong localStorage vào tài khoản.
+ *
+ * Bỏ qua bản ghi hỏng thay vì dừng cả lần chuyển, vì dữ liệu cũ do AI sinh ra
+ * nên hoàn toàn có thể có buổi không còn đúng cấu trúc.
+ */
+export async function importLegacyHistory(
+  userId: string,
+  entries: LegacyEntry[],
+): Promise<MigrationResult> {
+  let imported = 0;
+  let skipped = 0;
+
+  // Chuyển theo thứ tự cũ nhất trước, để thời điểm học đầu tiên của mỗi từ
+  // được ghi đúng.
+  const ordered = [...entries].sort((a, b) => String(a.date ?? "").localeCompare(String(b.date ?? "")));
+
+  for (const entry of ordered) {
+    if (!checkLesson(entry.lesson).ok) {
+      skipped += 1;
+      continue;
+    }
+
+    const lesson = entry.lesson as VocabLesson;
+    const parsedDate = typeof entry.date === "string" ? new Date(entry.date) : null;
+    const createdAt = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : undefined;
+
+    try {
+      const sessionId = await startSession(userId, lesson, "APP", createdAt);
+      if (checkGrade(entry.grade).ok) {
+        await saveGrade(userId, sessionId, entry.answers ?? null, entry.grade as VocabGrade, "APP");
+      }
+      imported += 1;
+    } catch {
+      skipped += 1;
+    }
+  }
+
+  return { imported, skipped };
+}
