@@ -404,3 +404,28 @@ Phiên đăng nhập là một cookie có chữ ký, không thêm thư viện ng
 
 ### Đã kiểm tra
 Chạy bản build thật với database thật, 16 phép thử ở mức HTTP đều đạt: mật khẩu sai và email lạ đều không được cấp phiên, đăng nhập đúng thì cookie trả về có `HttpOnly` và `SameSite=Lax`, có phiên thì mở được `/`, `/todos`, `/todos/stats`, `/decks/new`, cookie bị sửa chữ ký hoặc bị thay id người dùng đều bị đẩy về `/login`, đã đăng nhập mà vào `/login` thì bị đẩy về trang chủ, màn đăng nhập không kèm thanh tab, và `/api/health` vẫn mở cho healthcheck.
+
+## Tối ưu tốc độ phản hồi của trang Học từ vựng (Cloudflare Workers AI)
+
+Trang `/vocabulary` dùng model miễn phí `@cf/google/gemma-4-26b-a4b-it`, thời gian chờ tạo bài và chấm bài rất lâu. Mục tiêu là giảm số token model phải sinh ra và số lần gọi model mà không làm giảm chất lượng bài học hay chất lượng chấm.
+
+### Những thay đổi đã làm
+- [src/lib/cloudflare-ai.ts](src/lib/cloudflare-ai.ts): tách riêng lớp gọi Cloudflare. Model Gemma 4 bật chế độ suy luận (thinking) theo mặc định, sinh thêm rất nhiều token ẩn trước khi trả lời, nên mọi request đều gửi `chat_template_kwargs: { enable_thinking: false }`. Dùng `max_completion_tokens` thay cho `max_tokens` đã bị Cloudflare đánh dấu deprecated, và đặt `temperature` riêng cho từng tác vụ (0.7 khi tạo bài, 0.2 khi chấm).
+- Mỗi yêu cầu chỉ gọi model tối đa hai lần. Trước đây trường hợp xấu nhất là bốn lần nối tiếp, và lần sửa còn gửi lại cả prompt gốc kèm khối JSON hỏng. Giờ lần gọi lại chỉ kèm lý do cụ thể bị loại.
+- [src/lib/vocab-types.ts](src/lib/vocab-types.ts): `normalizeLesson` tự sửa các lỗi định dạng nhỏ mà model hay mắc (đáp án dạng `"2"` hay `"C"`, lựa chọn có sẵn tiền tố `A.`, câu điền từ dùng `_____` hoặc quên đục lỗ, mảng thừa phần tử) để không phải gọi lại model chỉ vì chúng. `describeLessonProblem` nêu rõ lỗi đầu tiên để làm lý do khi cần gọi lại.
+- [src/lib/vocab-grading.ts](src/lib/vocab-grading.ts): Part 1 chấm hoàn toàn bằng code, lời giải thích lấy từ trường `explanation` đã sinh lúc tạo bài. Part 2 khớp đáp án sau khi chuẩn hoá thì đúng luôn, bỏ trống thì sai luôn, chỉ câu có trả lời nhưng lệch đáp án mới gửi AI xét biến thể hợp lệ. Part 3 câu bỏ trống được 0 điểm ngay, không gửi AI. Tổng điểm do code cộng thay vì để AI tự cộng.
+- [src/app/api/vocabulary/route.ts](src/app/api/vocabulary/route.ts): prompt tạo bài ghi rõ giới hạn độ dài từng trường và yêu cầu câu hỏi thứ i của mỗi phần kiểm tra đúng từ thứ i, khớp với giao diện vốn hiển thị "Dùng từ words[i]" cho đề viết. Prompt chấm chỉ gửi những câu cần AI đánh giá, không gửi lại cả bài học. Danh sách từ đã học chỉ đưa 100 từ gần nhất vào prompt; server vẫn kiểm tra trùng với 500 từ gần nhất và gọi lại một lần nếu trùng, lần cuối vẫn trùng thì dùng luôn vì bài học không hỏng. Trước đây server lấy 500 phần tử đầu mảng, tức là những từ cũ nhất.
+- [src/app/vocabulary/vocabulary-client.tsx](src/app/vocabulary/vocabulary-client.tsx): sửa điểm Part 3 hiển thị `/20` thành `/10` cho khớp thang chấm.
+- Bỏ hẳn `debugCurl`. Khối này hiện câu lệnh cURL gọi Cloudflare ngay trên giao diện. Token đã che nhưng URL vẫn mang account ID, kèm toàn bộ prompt, nên không nên gửi ra trang.
+- Ghép kết quả AI chấm về đúng câu của nó. Trước đây khi tìm theo `id` không thấy thì lùi về ghép theo thứ tự, nên model bỏ sót một câu là mọi câu sau lệch một chỗ và câu này nhận nhận xét của câu khác. Giờ chỉ ghép theo thứ tự khi model không trả `id` nào; có `id` mà thiếu câu thì báo thiếu và gọi lại.
+- Giữ bản dùng tạm được qua các lần gọi. Trước đây nếu lần một trả bài hợp lệ nhưng trùng từ, rồi lần hai hỏng hẳn, thì bài của lần một bị bỏ và người dùng nhận lỗi. Giờ bài đó vẫn được dùng.
+- Thêm `npm run verify:grading`, chạy không cần mạng và không chạm database.
+
+### Lưu ý
+- JSON mode (`response_format`) có trong schema API của model nhưng Gemma 4 không nằm trong danh sách model hỗ trợ chính thức của Cloudflare, nên chưa dùng. Nếu thử sau này thì vẫn phải giữ bước kiểm tra bằng code.
+- Hình dạng `VocabGrade` trả về cho client giữ nguyên, lịch sử cũ trong `localStorage` vẫn đọc được.
+
+### Đã kiểm tra
+`npm run build` thành công, `/api/vocabulary` và `/vocabulary` vẫn là `ƒ (Dynamic)`. `npm run verify:grading` chạy 33 phép thử đều đạt: chuẩn hoá bài học, tách JSON khỏi phản hồi lẫn chữ, chấm Part 1 và Part 2 bằng code, ghép kết quả AI theo id, cộng tổng điểm, và hai trường hợp từng sai là model bỏ sót một id với lần gọi lại hỏng hẳn. Chưa đo thời gian phản hồi thật với Cloudflare vì máy phát triển không có `CLOUDFLARE_ACCOUNT_ID` và `CLOUDFLARE_API_TOKEN`.
+
+Còn một lỗi ESLint sẵn có ở `vocabulary-client.tsx`, rule `react-hooks/set-state-in-effect` cho đoạn đọc `localStorage` trong `useEffect`. Nhánh đưa lịch sử học vào database xử lý luôn chỗ này bằng `useSyncExternalStore`, nên ở đây để nguyên cho khỏi đụng nhau.
