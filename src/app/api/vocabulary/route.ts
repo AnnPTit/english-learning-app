@@ -91,20 +91,20 @@ async function gradeLesson(lesson: VocabLesson, rawAnswers: unknown) {
   const { task } = plan;
 
   if (task.fillBlanks.length === 0 && task.writing.length === 0) {
-    return { grade: buildGrade(plan, lesson, null), curlPreview: "" };
+    return buildGrade(plan, lesson, null);
   }
 
   const mcCorrect = plan.multipleChoice.filter((x) => x.correct).length;
   const fillCorrect = plan.fillBlanks.filter((x) => x?.correct).length;
   const objectiveSummary = `multiple choice ${mcCorrect}/5 correct; fill in the blank ${fillCorrect}/5 exactly correct before the items above are judged`;
 
-  const { value, curlPreview } = await askJson({
+  const judged = await askJson({
     prompt: gradingPrompt(task, objectiveSummary),
     maxTokens: 2048,
     temperature: 0.2,
     accept: (raw) => acceptAiGrading(raw, task),
   });
-  return { grade: buildGrade(plan, lesson, value), curlPreview };
+  return buildGrade(plan, lesson, judged);
 }
 
 export async function POST(req: NextRequest) {
@@ -115,16 +115,16 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     if (body.action === "generate") {
-      const { value, curlPreview } = await generateLesson(readLearnedTerms(body.learned));
-      return NextResponse.json({ lesson: value, debugCurl: curlPreview });
+      const lesson = await generateLesson(readLearnedTerms(body.learned));
+      return NextResponse.json({ lesson });
     }
 
     if (body.action === "grade" && body.answers) {
       if (!validLesson(body.lesson)) {
         return NextResponse.json({ error: "Bài học gửi lên không đúng cấu trúc." }, { status: 400 });
       }
-      const { grade, curlPreview } = await gradeLesson(body.lesson, body.answers);
-      return NextResponse.json({ grade, debugCurl: curlPreview });
+      const grade = await gradeLesson(body.lesson, body.answers);
+      return NextResponse.json({ grade });
     }
 
     return NextResponse.json({ error: "Yêu cầu không hợp lệ." }, { status: 400 });

@@ -7,6 +7,9 @@
  *   và được kiểm tra lại bằng code, nên tắt đi qua `enable_thinking: false`.
  * - Mỗi yêu cầu được gọi tối đa hai lần. Lỗi nhỏ do code tự sửa được (xem
  *   tham số `accept`), chỉ khi dữ liệu thật sự hỏng mới gọi lại model.
+ *
+ * Phản hồi của model không đi ra ngoài trang, kể cả dạng câu lệnh cURL để gỡ
+ * lỗi, vì URL gọi Cloudflare có kèm account ID và prompt đầy đủ.
  */
 
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
@@ -18,7 +21,7 @@ const SYSTEM_PROMPT =
 
 export type AcceptResult<T> =
   | { ok: true; value: T }
-  /** `fallback` là dữ liệu dùng tạm được nếu lần gọi cuối vẫn chưa đạt. */
+  /** `fallback` là dữ liệu dùng tạm được nếu đến cuối vẫn chưa có bản đạt. */
   | { ok: false; problem: string; fallback?: T };
 
 export type AskJsonOptions<T> = {
@@ -30,7 +33,7 @@ export type AskJsonOptions<T> = {
   accept: (data: unknown) => AcceptResult<T>;
 };
 
-type ModelReply = { text: string; truncated: boolean; curlPreview: string };
+type ModelReply = { text: string; truncated: boolean };
 
 function readCredentials() {
   const account = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
@@ -53,8 +56,6 @@ async function callModel(prompt: string, maxTokens: number, temperature: number)
     temperature,
     chat_template_kwargs: { enable_thinking: false },
   };
-  const curlPreview = `curl --location '${url}' --header 'Authorization: Bearer [REDACTED]' --header 'Content-Type: application/json' --data-raw '${JSON.stringify(requestBody).replace(/'/g, "'\\''")}'`;
-
   let response: Response;
   try {
     response = await fetch(url, {
@@ -89,7 +90,7 @@ async function callModel(prompt: string, maxTokens: number, temperature: number)
   if (typeof text !== "string" || !text.trim()) {
     throw new Error("Cloudflare AI không trả nội dung văn bản; kiểm tra model và định dạng phản hồi API.");
   }
-  return { text, truncated: choice?.finish_reason === "length", curlPreview };
+  return { text, truncated: choice?.finish_reason === "length" };
 }
 
 /**
@@ -133,14 +134,18 @@ export function parseJson(text: string): unknown {
  * Gửi prompt, nhận JSON và kiểm tra bằng `accept`. Nếu chưa đạt thì gọi lại
  * đúng một lần, kèm lý do cụ thể để model sửa, thay vì gửi lại cả khối JSON
  * hỏng làm prompt dài thêm.
+ *
+ * Bản dùng tạm được (`fallback`) gặp ở lần gọi nào cũng được giữ lại tới cuối.
+ * Nếu không giữ thì một lần gọi lại hỏng hẳn sẽ xoá mất kết quả tuy chưa ưng ý
+ * nhưng vẫn dùng được của lần trước, và người dùng nhận lỗi thay vì nhận bài.
  */
-export async function askJson<T>(options: AskJsonOptions<T>): Promise<{ value: T; curlPreview: string }> {
+export async function askJson<T>(options: AskJsonOptions<T>): Promise<T> {
   let note = "";
   let problem = "";
+  let spare: { value: T } | null = null;
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     const reply = await callModel(options.prompt + note, options.maxTokens, options.temperature);
-    const isLastAttempt = attempt === MAX_ATTEMPTS;
 
     let data: unknown;
     try {
@@ -154,12 +159,13 @@ export async function askJson<T>(options: AskJsonOptions<T>): Promise<{ value: T
     }
 
     const result = options.accept(data);
-    if (result.ok) return { value: result.value, curlPreview: reply.curlPreview };
-    if (isLastAttempt && result.fallback) return { value: result.fallback, curlPreview: reply.curlPreview };
+    if (result.ok) return result.value;
+    if (result.fallback) spare = { value: result.fallback };
 
     problem = result.problem;
     note = `\n\nYour previous reply was rejected: ${problem}. Return the complete corrected JSON object again.`;
   }
 
+  if (spare) return spare.value;
   throw new Error(`AI trả dữ liệu không dùng được sau ${MAX_ATTEMPTS} lần thử: ${problem}.`);
 }

@@ -113,16 +113,34 @@ function toBoolean(value: unknown): boolean | null {
 }
 
 /**
+ * Ghép kết quả model trả về với đúng câu đã gửi.
+ *
+ * Model được dặn trả lại `id` của từng câu. Khi nó trả về mà không kèm id nào
+ * thì ghép theo thứ tự. Khi nó có trả id thì chỉ ghép theo id, không lùi về
+ * ghép theo thứ tự nữa: lúc đó model bỏ sót một câu là mọi câu sau bị lệch một
+ * chỗ, và câu này nhận nhận xét của câu khác mà không ai biết. Thiếu câu nào
+ * thì `acceptAiGrading` báo thiếu và gọi lại model, như vậy an toàn hơn.
+ */
+function matchById(items: unknown[], ids: number[]): unknown[] {
+  const taggedWithId = items.some((item) => isRecord(item) && Number.isFinite(Number(item.id)));
+  if (!taggedWithId) return ids.map((_, position) => items[position]);
+  return ids.map((id) => items.find((item) => isRecord(item) && Number(item.id) === id));
+}
+
+/**
  * Chuẩn hoá kết quả AI chấm và kiểm tra có đủ kết quả cho mọi câu đã gửi hay
- * chưa. Ghép theo id; nếu model bỏ quên id thì ghép theo thứ tự.
+ * chưa.
  */
 export function acceptAiGrading(raw: unknown, task: AiGradingTask): AcceptResult<AiGradingResult> {
   if (!isRecord(raw)) return { ok: false, problem: "dữ liệu không phải JSON object" };
 
   const fillBlanks: AiGradingResult["fillBlanks"] = new Map();
-  const fillItems = Array.isArray(raw.fillBlanks) ? raw.fillBlanks : [];
+  const fillItems = matchById(
+    Array.isArray(raw.fillBlanks) ? raw.fillBlanks : [],
+    task.fillBlanks.map((request) => request.id),
+  );
   for (const [position, request] of task.fillBlanks.entries()) {
-    const item = fillItems.find((x) => isRecord(x) && Number(x.id) === request.id) ?? fillItems[position];
+    const item = fillItems[position];
     const correct = isRecord(item) ? toBoolean(item.correct) : null;
     if (!isRecord(item) || correct === null) {
       return { ok: false, problem: `thiếu kết quả hợp lệ cho fillBlanks id ${request.id}` };
@@ -131,9 +149,12 @@ export function acceptAiGrading(raw: unknown, task: AiGradingTask): AcceptResult
   }
 
   const writing: AiGradingResult["writing"] = new Map();
-  const writingItems = Array.isArray(raw.writing) ? raw.writing : [];
+  const writingItems = matchById(
+    Array.isArray(raw.writing) ? raw.writing : [],
+    task.writing.map((request) => request.id),
+  );
   for (const [position, request] of task.writing.entries()) {
-    const item = writingItems.find((x) => isRecord(x) && Number(x.id) === request.id) ?? writingItems[position];
+    const item = writingItems[position];
     const score = isRecord(item) ? toScore(item.score) : Number.NaN;
     if (!isRecord(item) || Number.isNaN(score)) {
       return { ok: false, problem: `thiếu điểm hợp lệ (0 đến 10) cho writing id ${request.id}` };
