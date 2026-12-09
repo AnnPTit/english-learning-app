@@ -429,3 +429,34 @@ Trang `/vocabulary` dùng model miễn phí `@cf/google/gemma-4-26b-a4b-it`, th�
 `npm run build` thành công, `/api/vocabulary` và `/vocabulary` vẫn là `ƒ (Dynamic)`. `npm run verify:grading` chạy 33 phép thử đều đạt: chuẩn hoá bài học, tách JSON khỏi phản hồi lẫn chữ, chấm Part 1 và Part 2 bằng code, ghép kết quả AI theo id, cộng tổng điểm, và hai trường hợp từng sai là model bỏ sót một id với lần gọi lại hỏng hẳn. Chưa đo thời gian phản hồi thật với Cloudflare vì máy phát triển không có `CLOUDFLARE_ACCOUNT_ID` và `CLOUDFLARE_API_TOKEN`.
 
 Còn một lỗi ESLint sẵn có ở `vocabulary-client.tsx`, rule `react-hooks/set-state-in-effect` cho đoạn đọc `localStorage` trong `useEffect`. Nhánh đưa lịch sử học vào database xử lý luôn chỗ này bằng `useSyncExternalStore`, nên ở đây để nguyên cho khỏi đụng nhau.
+## Học từ vựng: chuyển lịch sử vào database và nối với bộ thẻ
+
+Đợt 1 của [US-01](docs/US-01-import-export-tu-vung.md). Trước đó toàn bộ lịch sử học nằm ở `localStorage`, nên xoá dữ liệu trình duyệt là mất sạch, điện thoại với máy tính đếm từ đã học riêng, và từ học xong không bao giờ quay lại để ôn.
+
+### Những thay đổi đã làm
+- Hai model mới trong [prisma/schema.prisma](prisma/schema.prisma). `VocabSession` giữ nguyên văn buổi học dạng JSON, vì đó là dữ liệu để đọc lại chứ không phải thứ cần truy vấn theo từng trường. `VocabLearnedWord` tách riêng, mỗi từ một dòng, để việc so trùng là một truy vấn có chỉ mục thay vì phải parse toàn bộ lịch sử.
+- [src/lib/vocab-store.ts](src/lib/vocab-store.ts): nơi duy nhất chạm database cho phần từ vựng.
+- [src/lib/vocab-cards.ts](src/lib/vocab-cards.ts): mỗi bài học sinh 5 thẻ trong bộ Từ vựng hàng ngày. Từ đã có thẻ thì dùng lại, không tạo thẻ thứ hai, để lịch SM-2 không bị đặt lại về đầu.
+- [src/lib/vocab-types.ts](src/lib/vocab-types.ts): `validLesson` và `validGrade` trước chỉ trả `true` hoặc `false`. Giờ có thêm `checkLesson` và `checkGrade` trả danh sách lỗi theo đường dẫn trường, ví dụ `multipleChoice[1].answer: cần số nguyên 0 đến 3, đang là "2"`. Nhờ đó cả màn hình nạp dữ liệu lẫn lượt yêu cầu AI sửa đều nói rõ sai ở đâu.
+- [src/lib/vocab-json.ts](src/lib/vocab-json.ts): tách hàm bóc JSON ra khỏi route để client dùng chung ở đợt 2.
+- Bỏ khối `debugCurl`. Nó hiện câu lệnh cURL gọi Cloudflare ngay trên giao diện, token đã che nhưng vẫn lộ account ID và toàn bộ prompt.
+
+### Chỗ nối với nhánh tối ưu prompt
+Nhánh này đứng trên nhánh tối ưu tốc độ phản hồi, nên vài chỗ được gộp lại thay vì để hai bản song song:
+- `route.ts` dùng `askJson` và `normalizeLesson` của nhánh kia, nhưng lý do loại một bài học lấy từ `checkLesson`, tức là danh sách lỗi theo tên trường chứ không chỉ lỗi đầu tiên.
+- `readLearnedTerms` đổi từ `slice(-500)` sang `slice(0, 500)`. Trước đây danh sách từ đã học đi ra từ `localStorage` theo thứ tự thời gian nên lấy phần cuối là đúng; giờ nó đi ra từ `listLearnedTerms` đã sắp từ mới nhất trước, nên phải cắt từ đầu. Để nguyên thì server lại gửi đúng những từ cũ nhất cho AI tránh, còn từ vừa học thì không.
+- So trùng từ trong `route.ts` dùng `normalizeTerm` thay cho `toLowerCase`, cho khớp với khoá `(userId, termKey)` trong database.
+- `cloudflare-ai.ts` bỏ bản sao `parseJson` và dùng `parseAiJson` ở `vocab-json.ts`, vì hai hàm này giống nhau từng bước.
+- `vocab-grading.ts` dùng `WRITING_MAX_SCORE` của `vocab-types.ts` thay cho hằng số riêng cùng giá trị.
+- `ITEMS_PER_LESSON` đổi tên thành `ITEMS_PER_PART`, vì con số này là số phần tử của mỗi phần chứ không phải của cả bài học.
+
+### Vài điểm đáng nhớ
+- **Lỗi danh sách loại trừ.** Route cũ dùng `slice(0, 500)` trên mảng từ đã học xếp theo thứ tự thời gian, nên nó giữ 500 từ *cũ nhất*. Khi lịch sử vượt 500 từ thì chính những từ vừa học rơi khỏi danh sách và AI bắt đầu lặp lại chúng. Giờ truy vấn sắp giảm dần theo `createdAt` rồi mới cắt.
+- **`cardId` cố ý không có khoá ngoại tới `Card`.** Xoá một bộ thẻ sẽ cascade xoá `Card` của nó, mà lịch sử học thì không nên mất theo. Chỗ đọc phải chấp nhận id trỏ tới thẻ đã xoá, nên `ensureCardsForWords` hỏi lại database thay vì tin thẳng vào `cardId` đang lưu.
+- **Thẻ mới đến hạn ngay.** `getDueCards` coi thẻ chưa có `ReviewLog` là đến hạn, nên không cần đặt lịch thủ công cho thẻ vừa tạo.
+- **`useSyncExternalStore` thay cho `useEffect` cộng `setState`.** Banner mời chuyển dữ liệu cũ phải đọc `localStorage`, mà rule `react-hooks/set-state-in-effect` của React Compiler chặn cách làm bằng effect. Cách đúng cho trạng thái nằm ngoài React là `useSyncExternalStore`, với snapshot phía server trả 0 nên không lệch lúc hydrate. Đây là lần thứ hai rule này bắt lỗi trong dự án, các màn hình sau nên dùng luôn cách này.
+- **Bỏ nút Lưu nháp.** Nó ghi vào khoá `daily-vocab-draft` mà không chỗ nào đọc lại, nên không làm gì cả.
+- Các bước trong `startSession` chạy tuần tự chứ không trong một transaction, vì chúng đều viết lại được mà không sinh dữ liệu thừa: khoá `(userId, termKey)` là duy nhất nên ghi từ là upsert, còn tạo thẻ thì kiểm tra thẻ sẵn có trước.
+
+### Đã kiểm tra
+Thêm `npm run verify:vocab`, chạy 21 phép thử trên một tài khoản tạm rồi tự dọn: luật kiểm tra dữ liệu bắt đúng từng loại lỗi, bộ thẻ được tạo tự động, 5 từ sinh 5 thẻ, từ gặp lại không sinh thẻ hay dòng thứ hai, danh sách loại trừ lấy từ mới nhất trước, không chấm nhờ được vào buổi học của người khác, và việc chuyển dữ liệu cũ nhận bản tốt rồi bỏ qua bản hỏng mà vẫn giữ đúng ngày và điểm cũ. Ngoài ra `npx eslint` sạch lỗi và `npm run build` thành công.

@@ -12,6 +12,8 @@
  * lỗi, vì URL gọi Cloudflare có kèm account ID và prompt đầy đủ.
  */
 
+import { parseAiJson } from "@/lib/vocab-json";
+
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const REQUEST_TIMEOUT_MS = 120_000;
 const MAX_ATTEMPTS = 2;
@@ -94,43 +96,6 @@ async function callModel(prompt: string, maxTokens: number, temperature: number)
 }
 
 /**
- * Lấy JSON object từ phản hồi của model. Chịu được việc model bọc trong khối
- * markdown, chèn thêm chữ trước hoặc sau, hay để thừa dấu phẩy cuối mảng.
- */
-export function parseJson(text: string): unknown {
-  const clean = text
-    .trim()
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/i, "");
-  try {
-    return JSON.parse(clean);
-  } catch {
-    // Thử tách JSON object ra khỏi phần chữ xung quanh ở bên dưới.
-  }
-
-  const start = clean.indexOf("{");
-  if (start < 0) throw new Error("Không tìm thấy JSON object trong phản hồi.");
-  let depth = 0;
-  let quoted = false;
-  let escaped = false;
-  for (let i = start; i < clean.length; i += 1) {
-    const ch = clean[i];
-    if (quoted) {
-      if (escaped) escaped = false;
-      else if (ch === "\\") escaped = true;
-      else if (ch === '"') quoted = false;
-      continue;
-    }
-    if (ch === '"') quoted = true;
-    else if (ch === "{") depth += 1;
-    else if (ch === "}" && --depth === 0) {
-      return JSON.parse(clean.slice(start, i + 1).replace(/,\s*([}\]])/g, "$1"));
-    }
-  }
-  throw new Error("JSON object bị thiếu dấu đóng.");
-}
-
-/**
  * Gửi prompt, nhận JSON và kiểm tra bằng `accept`. Nếu chưa đạt thì gọi lại
  * đúng một lần, kèm lý do cụ thể để model sửa, thay vì gửi lại cả khối JSON
  * hỏng làm prompt dài thêm.
@@ -149,7 +114,7 @@ export async function askJson<T>(options: AskJsonOptions<T>): Promise<T> {
 
     let data: unknown;
     try {
-      data = parseJson(reply.text);
+      data = parseAiJson(reply.text);
     } catch {
       problem = reply.truncated
         ? "phản hồi bị cắt cụt vì quá dài, hãy viết mỗi trường ngắn gọn hơn"
