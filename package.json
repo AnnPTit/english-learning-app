@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "verify:srs": "tsx scripts/verify-srs.ts",
-    "verify:grading": "tsx scripts/verify-grading.ts"
+    "verify:grading": "tsx scripts/verify-grading.ts",
+    "verify:vocab": "tsx scripts/verify-vocab.ts"
   },
   "dependencies": {
     "@prisma/adapter-better-sqlite3": "^7.10.1",

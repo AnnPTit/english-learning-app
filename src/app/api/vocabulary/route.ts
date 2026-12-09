@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/current-user";
 import { askJson } from "@/lib/cloudflare-ai";
-import { describeLessonProblem, normalizeLesson, validLesson, type VocabLesson } from "@/lib/vocab-types";
+import { checkLesson, normalizeLesson, normalizeTerm, validLesson, type VocabLesson } from "@/lib/vocab-types";
 import {
   acceptAiGrading,
   buildGrade,
@@ -58,24 +58,30 @@ Return one result per input item with the same id (a list may be empty). JSON sh
 DATA: ${JSON.stringify(task)}`;
 }
 
+/**
+ * Danh sách từ đã học mà trang gửi lên, đã sắp từ mới nhất trước vì nó đi ra
+ * từ `listLearnedTerms`. Cắt từ đầu mảng chính là giữ lại những từ gần đây
+ * nhất, tức là đúng những từ cần tránh lặp.
+ */
 function readLearnedTerms(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
-  // Client gửi theo thứ tự thời gian, nên lấy phần cuối là những từ gần nhất.
-  return raw.filter((x): x is string => typeof x === "string" && x.trim() !== "").slice(-LEARNED_TERMS_TO_CHECK);
+  return raw.filter((x): x is string => typeof x === "string" && x.trim() !== "").slice(0, LEARNED_TERMS_TO_CHECK);
 }
 
-async function generateLesson(learned: string[]) {
-  const learnedSet = new Set(learned.map((term) => term.trim().toLowerCase()));
+async function generateLesson(learned: string[]): Promise<VocabLesson> {
+  const learnedSet = new Set(learned.map(normalizeTerm));
   return askJson<VocabLesson>({
-    prompt: lessonPrompt(learned.slice(-LEARNED_TERMS_IN_PROMPT)),
+    prompt: lessonPrompt(learned.slice(0, LEARNED_TERMS_IN_PROMPT)),
     maxTokens: 3072,
     temperature: 0.7,
     accept: (raw) => {
       const lesson = normalizeLesson(raw);
-      const problem = describeLessonProblem(lesson);
-      if (problem || !validLesson(lesson)) return { ok: false, problem: problem ?? "sai cấu trúc" };
+      if (!validLesson(lesson)) {
+        const check = checkLesson(lesson);
+        return { ok: false, problem: check.ok ? "sai cấu trúc" : check.errors.slice(0, 3).join("; ") };
+      }
 
-      const repeated = lesson.words.map((w) => w.term).filter((term) => learnedSet.has(term.toLowerCase()));
+      const repeated = lesson.words.map((w) => w.term).filter((term) => learnedSet.has(normalizeTerm(term)));
       // Từ trùng không làm bài học hỏng, nên nếu lần gọi lại vẫn trùng thì dùng luôn.
       if (repeated.length) {
         return { ok: false, problem: `các từ này đã học rồi, hãy chọn từ khác: ${repeated.join(", ")}`, fallback: lesson };

@@ -1,0 +1,68 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getCurrentUser } from "@/lib/current-user";
+import {
+  importLegacyHistory,
+  saveGrade,
+  startSession,
+  type LegacyEntry,
+  type MigrationResult,
+  type VocabSourceValue,
+} from "@/lib/vocab-store";
+import { checkGrade, checkLesson, type VocabGrade, type VocabLesson } from "@/lib/vocab-types";
+
+/**
+ * Mọi thao tác ở đây lấy người dùng từ phiên đăng nhập, không bao giờ nhận
+ * userId từ client. Dữ liệu client gửi lên cũng được kiểm lại bằng đúng bộ luật
+ * dùng cho luồng AI, vì client có thể gửi bất cứ thứ gì.
+ */
+
+function assertSource(value: unknown): VocabSourceValue {
+  return value === "IMPORT" ? "IMPORT" : "APP";
+}
+
+/** Ghi nhận một bài học vừa mở, trả về id buổi học để dùng khi nộp bài. */
+export async function startLessonSession(
+  lesson: VocabLesson,
+  source: VocabSourceValue,
+): Promise<{ sessionId: string }> {
+  const user = await getCurrentUser();
+
+  const check = checkLesson(lesson);
+  if (!check.ok) throw new Error(`Bài học không đúng cấu trúc: ${check.errors.join("; ")}`);
+
+  const sessionId = await startSession(user.id, lesson, assertSource(source));
+  revalidatePath("/vocabulary");
+  revalidatePath("/");
+  return { sessionId };
+}
+
+/** Lưu bài làm và kết quả chấm. */
+export async function recordGrade(
+  sessionId: string,
+  answers: unknown,
+  grade: VocabGrade,
+  source: VocabSourceValue,
+): Promise<void> {
+  const user = await getCurrentUser();
+
+  const check = checkGrade(grade);
+  if (!check.ok) throw new Error(`Kết quả chấm không đúng cấu trúc: ${check.errors.join("; ")}`);
+
+  await saveGrade(user.id, sessionId, answers, grade, assertSource(source));
+  revalidatePath("/vocabulary");
+}
+
+/** Chuyển lịch sử cũ còn nằm trong localStorage của trình duyệt vào tài khoản. */
+export async function migrateLegacyHistory(entries: LegacyEntry[]): Promise<MigrationResult> {
+  const user = await getCurrentUser();
+
+  if (!Array.isArray(entries)) return { imported: 0, skipped: 0 };
+  // Chặn một lần dán quá lớn làm nghẽn server.
+  const result = await importLegacyHistory(user.id, entries.slice(0, 500));
+
+  revalidatePath("/vocabulary");
+  revalidatePath("/");
+  return result;
+}
