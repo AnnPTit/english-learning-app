@@ -223,14 +223,6 @@ export default function VocabularyClient({ sessions, learnedTerms, session, init
         <ImportLesson learnedTerms={learnedTerms} onUse={(_, id) => openSession(id)} />
       )}
 
-      {!session && !showImport && (
-        <section className="rounded-2xl border border-indigo-950/10 bg-white p-4 text-sm text-foreground/70 shadow-sm">
-          Nhận 5 từ mới, luyện tập và được chấm điểm. Bạn chọn để app gọi AI, hoặc tự nạp bài học
-          sinh sẵn ở AI khác cho nhanh. Các từ đã học sẽ tự vào bộ thẻ Từ vựng hàng ngày để ôn lại
-          theo lịch.
-        </section>
-      )}
-
       {lesson && step === "words" && (
         <WordCarousel
           words={lesson.words}
