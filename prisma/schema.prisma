@@ -117,6 +117,12 @@ model VocabSession {
   createdAt    DateTime     @default(now())
   gradedAt     DateTime?
 
+  /// Buổi học gốc nếu đây là bài luyện tập lại các từ của buổi đó.
+  ///
+  /// Cố ý không khai báo quan hệ khoá ngoại: xoá buổi gốc thì bài luyện tập vẫn
+  /// còn, chỉ mất đường dẫn ngược. Chỗ đọc phải chịu được id trỏ tới buổi đã xoá.
+  practiceOfId String?
+
   @@index([userId, createdAt])
 }
 

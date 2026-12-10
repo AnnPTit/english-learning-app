@@ -10,14 +10,18 @@ Tech stack: Next.js 16 (App Router, TypeScript), Tailwind CSS 4, Prisma 7 với 
 
 Cập nhật mục này trước khi rời máy, để agent ở máy khác (Claude ở công ty, Codex ở nhà) tiếp tục đúng chỗ.
 
-- Nhánh `feat/agent-harness` (tạo từ `main` sau PR #8): bổ sung harness cho AI agent gồm `AGENTS.md`, lệnh `npm run check`, test tự động cho lớp gọi AI và phần chấm bài, log `[ai]` cho mỗi lần gọi model, và tách file kế hoạch này thành các tài liệu trong `docs/`. Chưa commit. Trên GitHub còn nhánh `feat/harness-engineering` chỉ có `AGENTS.md` và `docs/` bản cũ, nhánh mới này thay thế nó.
+- Nhánh `feat/harness-engineering` (PR #9, chờ merge): `AGENTS.md`, `CLAUDE.md` và bộ tài liệu trong `docs/`.
+- Nhánh `feat/giao-dien-hoc-tu-vung` (xếp chồng trên PR #9): làm [US-02](docs/US-02-giao-dien-hoc-tu-vung.md), tức là làm mới màn `/vocabulary` theo ba bước, thẻ lật, lịch sử bấm vào được, trang chi tiết buổi học và bài luyện tập. Đã xong phần code, `npm run check`, `npm run verify:vocab`, `npm run verify:grading` và `npm run build` đều pass. **Còn lại: kiểm thử thủ công ở khổ 375px theo mục 9 của US-02**, trong đó các bước cần token Cloudflare thật (tạo bài, chấm bài, tạo bài luyện tập) chưa chạy được trên máy phát triển.
+- Khi deploy nhánh này phải chạy `prisma migrate deploy` vì có migration mới thêm cột `practiceOfId` vào bảng `VocabSession`.
 - Tối ưu tốc độ trang `/vocabulary` đã vào `main` qua PR #5, nhưng **chưa đo thời gian phản hồi thật** với Cloudflare vì máy phát triển chưa có `CLOUDFLARE_ACCOUNT_ID` và `CLOUDFLARE_API_TOKEN`.
 
 ## Việc tiếp theo
 
-1. Thêm bước `npm run check` vào GitHub Actions và đặt nó chạy trước bước build và deploy. Hiện tại mỗi lần push lên `main` là deploy thẳng mà không qua kiểm tra nào.
-2. Tạo bộ eval cho phần chấm bài AI: khoảng 15 đến 20 bài làm mẫu kèm khoảng điểm mong đợi, chạy thủ công mỗi khi đổi prompt hoặc đổi model.
-3. Sau khi deploy, đọc các dòng log `[ai]` trên server để xem tỷ lệ phải gọi lại lần hai và thời gian phản hồi thực tế.
+1. Viết test `node:test` cho `src/lib/cloudflare-ai.ts` và `src/lib/vocab-types.ts`. Hai file này hiện chỉ được kiểm gián tiếp qua `npm run verify:vocab` và `npm run verify:grading`, chưa có test chạy trong `npm run test`.
+2. Làm kiểm thử thủ công của US-02 trên iPhone thật: bàn phím không che ô đang gõ, nút Nộp bài không bị vạch home che, thẻ lật chạy mượt.
+3. Thêm bước `npm run check` vào GitHub Actions và đặt nó chạy trước bước build và deploy. Hiện tại mỗi lần push lên `main` là deploy thẳng mà không qua kiểm tra nào.
+4. Tạo bộ eval cho phần chấm bài AI: khoảng 15 đến 20 bài làm mẫu kèm khoảng điểm mong đợi, chạy thủ công mỗi khi đổi prompt hoặc đổi model.
+5. Sau khi deploy, đọc các dòng log `[ai]` trên server để xem tỷ lệ phải gọi lại lần hai và thời gian phản hồi thực tế.
 
 ## Trạng thái các phase
 
@@ -35,6 +39,7 @@ Cập nhật mục này trước khi rời máy, để agent ở máy khác (Cla
 - [x] Ngoài kế hoạch: Todo list cá nhân (`/todos`) kèm nhắc việc qua Telegram
 - [x] Ngoài kế hoạch: Học từ vựng hằng ngày với AI (`/vocabulary`), lịch sử lưu trong database và nối với bộ thẻ
 - [x] Ngoài kế hoạch: Nạp bài học và nhờ AI bên ngoài chấm ([US-01](docs/US-01-import-export-tu-vung.md))
+- [x] Ngoài kế hoạch: Làm mới giao diện màn Học từ vựng, thẻ lật và bài luyện tập ([US-02](docs/US-02-giao-dien-hoc-tu-vung.md)). Code xong, còn kiểm thử thủ công.
 
 Đánh dấu `[x]` mỗi khi hoàn thành một phase.
 
@@ -64,4 +69,5 @@ Push notification nhắc ôn bài (iOS 16.4 trở lên hỗ trợ Web Push cho P
 | [docs/todos.md](docs/todos.md) | Todo list, thống kê, nhắc việc qua Telegram |
 | [docs/vocabulary-ai.md](docs/vocabulary-ai.md) | Trang học từ vựng: gọi AI, lưu database, nạp và xuất dữ liệu, test và log |
 | [docs/US-01-import-export-tu-vung.md](docs/US-01-import-export-tu-vung.md) | Đặc tả tính năng nạp bài học và xuất bài làm |
+| [docs/US-02-giao-dien-hoc-tu-vung.md](docs/US-02-giao-dien-hoc-tu-vung.md) | Đặc tả giao diện mới của màn Học từ vựng, thẻ lật và bài luyện tập |
 | [docs/tech-notes.md](docs/tech-notes.md) | Nhật ký kỹ thuật chung, nâng cấp Next.js |

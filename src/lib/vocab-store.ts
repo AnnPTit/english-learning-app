@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { ensureCardsForWords } from "@/lib/vocab-cards";
+import { parseSessionDetail, type SessionDetail, type VocabSourceValue } from "@/lib/vocab-session";
 import {
   checkGrade,
   checkLesson,
@@ -16,7 +17,7 @@ import {
  * VocabLearnedWord, nơi mỗi từ đúng một dòng và có chỉ mục.
  */
 
-export type VocabSourceValue = "APP" | "IMPORT";
+export type { SessionDetail, VocabSourceValue };
 
 /** Một dòng trong danh sách lịch sử học. Đã sẵn sàng gửi xuống client. */
 export type SessionSummary = {
@@ -27,6 +28,8 @@ export type SessionSummary = {
   score: number | null;
   lessonSource: VocabSourceValue;
   gradeSource: VocabSourceValue | null;
+  /** Buổi học gốc nếu đây là bài luyện tập. */
+  practiceOfId: string | null;
 };
 
 /** Một từ đã học trùng với từ đang định nạp vào. */
@@ -91,7 +94,43 @@ export async function listSessions(userId: string, limit = 60): Promise<SessionS
     score: row.score,
     lessonSource: row.lessonSource as VocabSourceValue,
     gradeSource: (row.gradeSource as VocabSourceValue | null) ?? null,
+    practiceOfId: row.practiceOfId,
   }));
+}
+
+/** Buổi học này có thuộc người dùng này không. Dùng để kiểm tra quyền trước khi ghi. */
+export async function sessionBelongsToUser(userId: string, sessionId: string): Promise<boolean> {
+  const row = await prisma.vocabSession.findFirst({
+    where: { id: sessionId, userId },
+    select: { id: true },
+  });
+  return row !== null;
+}
+
+/**
+ * Toàn bộ nội dung của một buổi học, cho trang chi tiết.
+ *
+ * Lọc theo cả `userId` lẫn `id`, và trả `null` khi không có dòng nào khớp. Nhờ
+ * vậy id của người khác và id không tồn tại cho ra cùng một kết quả, nên trang
+ * gọi hàm này không vô tình tiết lộ id nào đang tồn tại.
+ */
+export async function getSessionDetail(userId: string, sessionId: string): Promise<SessionDetail | null> {
+  const row = await prisma.vocabSession.findFirst({ where: { id: sessionId, userId } });
+  if (!row) return null;
+
+  return parseSessionDetail({
+    id: row.id,
+    createdAt: row.createdAt.toISOString(),
+    gradedAt: row.gradedAt?.toISOString() ?? null,
+    title: row.title,
+    lessonJson: row.lessonJson,
+    answersJson: row.answersJson,
+    gradeJson: row.gradeJson,
+    score: row.score,
+    lessonSource: row.lessonSource,
+    gradeSource: row.gradeSource,
+    practiceOfId: row.practiceOfId,
+  });
 }
 
 /**
@@ -108,6 +147,7 @@ export async function startSession(
   lesson: VocabLesson,
   lessonSource: VocabSourceValue,
   createdAt?: Date,
+  practiceOfId?: string | null,
 ): Promise<string> {
   const session = await prisma.vocabSession.create({
     data: {
@@ -115,6 +155,7 @@ export async function startSession(
       title: lesson.title,
       lessonJson: JSON.stringify(lesson),
       lessonSource,
+      practiceOfId: practiceOfId ?? null,
       ...(createdAt ? { createdAt } : {}),
     },
     select: { id: true },

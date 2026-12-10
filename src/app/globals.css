@@ -53,3 +53,10 @@ select {
 .flip-card-face.flip-card-back {
   transform: rotateY(180deg);
 }
+
+/* Người bật giảm chuyển động thì thẻ đổi mặt ngay, không xoay. */
+@media (prefers-reduced-motion: reduce) {
+  .flip-card-inner {
+    transition: none;
+  }
+}

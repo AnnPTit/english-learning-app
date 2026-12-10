@@ -6,6 +6,7 @@ import {
   findDuplicateTerms,
   importLegacyHistory,
   saveGrade,
+  sessionBelongsToUser,
   startSession,
   type DuplicateTerm,
   type LegacyEntry,
@@ -24,17 +25,31 @@ function assertSource(value: unknown): VocabSourceValue {
   return value === "IMPORT" ? "IMPORT" : "APP";
 }
 
-/** Ghi nhận một bài học vừa mở, trả về id buổi học để dùng khi nộp bài. */
+/**
+ * Ghi nhận một bài học vừa mở, trả về id buổi học để dùng khi nộp bài.
+ *
+ * `practiceOfId` chỉ được ghi sau khi xác nhận buổi gốc đúng là của người này,
+ * nếu không ai cũng gắn bài luyện tập của mình vào buổi học của người khác.
+ */
 export async function startLessonSession(
   lesson: VocabLesson,
   source: VocabSourceValue,
+  practiceOfId?: string | null,
 ): Promise<{ sessionId: string }> {
   const user = await getCurrentUser();
 
   const check = checkLesson(lesson);
   if (!check.ok) throw new Error(`Bài học không đúng cấu trúc: ${check.errors.join("; ")}`);
 
-  const sessionId = await startSession(user.id, lesson, assertSource(source));
+  let practiceOf: string | null = null;
+  if (typeof practiceOfId === "string" && practiceOfId) {
+    if (!(await sessionBelongsToUser(user.id, practiceOfId))) {
+      throw new Error("Không tìm thấy buổi học gốc.");
+    }
+    practiceOf = practiceOfId;
+  }
+
+  const sessionId = await startSession(user.id, lesson, assertSource(source), undefined, practiceOf);
   revalidatePath("/vocabulary");
   revalidatePath("/");
   return { sessionId };

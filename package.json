@@ -9,7 +9,10 @@
     "lint": "eslint",
     "verify:srs": "tsx scripts/verify-srs.ts",
     "verify:grading": "tsx scripts/verify-grading.ts",
-    "verify:vocab": "tsx scripts/verify-vocab.ts"
+    "verify:vocab": "tsx scripts/verify-vocab.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "check": "npm run typecheck && npm run lint && npm run test"
   },
   "dependencies": {
     "@prisma/adapter-better-sqlite3": "^7.10.1",
