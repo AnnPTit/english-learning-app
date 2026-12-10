@@ -3,10 +3,12 @@ import { prisma } from "../src/lib/prisma";
 import { DAILY_DECK_NAME } from "../src/lib/vocab-cards";
 import {
   findDuplicateTerms,
+  getSessionDetail,
   importLegacyHistory,
   listLearnedTerms,
   listSessions,
   saveGrade,
+  sessionBelongsToUser,
   startSession,
 } from "../src/lib/vocab-store";
 import {
@@ -153,7 +155,8 @@ async function main() {
   });
 
   try {
-    const first = lesson("Buổi 1", ["deploy", "rollback", "schedule", "invoice", "vendor"]);
+    const firstTerms = ["deploy", "rollback", "schedule", "invoice", "vendor"];
+    const first = lesson("Buổi 1", firstTerms);
     const firstId = await startSession(user.id, first, "APP");
 
     const deck = await prisma.deck.findFirst({ where: { ownerId: user.id, name: DAILY_DECK_NAME } });
@@ -230,6 +233,44 @@ async function main() {
     const old = afterMigration.find((s) => s.title === "Cũ 1");
     check("Buoi hoc cu giu dung ngay cu", old?.createdAt.startsWith("2026-11-01") === true, old?.createdAt);
     check("Buoi hoc cu giu dung diem", old?.score === 70, `dang la ${old?.score}`);
+
+    // --- Doc chi tiet mot buoi hoc va lien ket bai luyen tap ---
+    const detail = await getSessionDetail(user.id, firstId);
+    check("Doc duoc chi tiet buoi hoc", detail?.lesson?.words.length === 5);
+    check("Chi tiet buoi hoc kem ket qua da cham", detail?.grade?.score === 85, `${detail?.grade?.score}`);
+    check("Chi tiet buoi hoc kem bai lam da luu", detail?.answers?.multipleChoice?.[3] === 3, JSON.stringify(detail?.answers));
+    check("Bai hoc trong database doc duoc, khong bao hong", detail?.lessonBroken === false && detail?.gradeBroken === false);
+    check("Chua phai bai luyen tap thi khong co lien ket", detail?.practiceOfId === null);
+
+    const stranger = await prisma.user.create({
+      data: { email: `verify-vocab-la-${Date.now()}@example.invalid`, name: "Nguoi la", passwordHash: "x" },
+    });
+    try {
+      check("Khong doc duoc buoi hoc cua nguoi khac", (await getSessionDetail(stranger.id, firstId)) === null);
+      check("sessionBelongsToUser tu choi buoi cua nguoi khac", !(await sessionBelongsToUser(stranger.id, firstId)));
+    } finally {
+      await prisma.user.delete({ where: { id: stranger.id } });
+    }
+
+    check("Id khong ton tai cho ra cung ket qua nhu buoi cua nguoi khac", (await getSessionDetail(user.id, "khong-ton-tai")) === null);
+    check("sessionBelongsToUser nhan buoi cua chinh minh", await sessionBelongsToUser(user.id, firstId));
+
+    // Bai luyen tap dung lai dung nam tu cua buoi goc, khong duoc sinh the thu hai.
+    const beforeCards = await prisma.card.count({ where: { deckId: deck!.id } });
+    const practiceId = await startSession(
+      user.id,
+      lesson("Luyện tập: Buổi 1", firstTerms),
+      "APP",
+      undefined,
+      firstId,
+    );
+    const afterCards = await prisma.card.count({ where: { deckId: deck!.id } });
+    check("Bai luyen tap khong sinh the trung", beforeCards === afterCards, `${beforeCards} -> ${afterCards}`);
+
+    const practiceDetail = await getSessionDetail(user.id, practiceId);
+    check("Bai luyen tap giu lien ket toi buoi goc", practiceDetail?.practiceOfId === firstId);
+    const listed = (await listSessions(user.id)).find((row) => row.id === practiceId);
+    check("Lich su hien nhan luyen tap", listed?.practiceOfId === firstId);
   } finally {
     await prisma.user.delete({ where: { id: user.id } });
   }

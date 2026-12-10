@@ -9,12 +9,12 @@ Trang `/vocabulary` dùng model miễn phí `@cf/google/gemma-4-26b-a4b-it`, th�
 ### Những thay đổi đã làm
 - [src/lib/cloudflare-ai.ts](../src/lib/cloudflare-ai.ts): tách riêng lớp gọi Cloudflare. Model Gemma 4 bật chế độ suy luận (thinking) theo mặc định, sinh thêm rất nhiều token ẩn trước khi trả lời, nên mọi request đều gửi `chat_template_kwargs: { enable_thinking: false }`. Dùng `max_completion_tokens` thay cho `max_tokens` đã bị Cloudflare đánh dấu deprecated, và đặt `temperature` riêng cho từng tác vụ (0.7 khi tạo bài, 0.2 khi chấm).
 - Mỗi yêu cầu chỉ gọi model tối đa hai lần. Trước đây trường hợp xấu nhất là bốn lần nối tiếp, và lần sửa còn gửi lại cả prompt gốc kèm khối JSON hỏng. Giờ lần gọi lại chỉ kèm lý do cụ thể bị loại.
-- [src/lib/vocab-types.ts](../src/lib/vocab-types.ts): `normalizeLesson` tự sửa các lỗi định dạng nhỏ mà model hay mắc (đáp án dạng `"2"` hay `"C"`, lựa chọn có sẵn tiền tố `A.`, câu điền từ dùng `_____` hoặc quên đục lỗ, mảng thừa phần tử) để không phải gọi lại model chỉ vì chúng. `describeLessonProblem` nêu rõ lỗi đầu tiên để làm lý do khi cần gọi lại.
+- [src/lib/vocab-types.ts](../src/lib/vocab-types.ts): `normalizeLesson` tự sửa các lỗi định dạng nhỏ mà model hay mắc (đáp án dạng `"2"` hay `"C"`, lựa chọn có sẵn tiền tố `A.`, câu điền từ dùng `_____` hoặc quên đục lỗ, mảng thừa phần tử) để không phải gọi lại model chỉ vì chúng. `checkLesson` trả về danh sách lỗi cụ thể để làm lý do khi cần gọi lại.
 - [src/lib/vocab-grading.ts](../src/lib/vocab-grading.ts): Part 1 chấm hoàn toàn bằng code, lời giải thích lấy từ trường `explanation` đã sinh lúc tạo bài. Part 2 khớp đáp án sau khi chuẩn hoá thì đúng luôn, bỏ trống thì sai luôn, chỉ câu có trả lời nhưng lệch đáp án mới gửi AI xét biến thể hợp lệ. Part 3 câu bỏ trống được 0 điểm ngay, không gửi AI. Tổng điểm do code cộng thay vì để AI tự cộng.
 - [src/app/api/vocabulary/route.ts](../src/app/api/vocabulary/route.ts): prompt tạo bài ghi rõ giới hạn độ dài từng trường và yêu cầu câu hỏi thứ i của mỗi phần kiểm tra đúng từ thứ i, khớp với giao diện vốn hiển thị "Dùng từ words[i]" cho đề viết. Prompt chấm chỉ gửi những câu cần AI đánh giá, không gửi lại cả bài học. Danh sách từ đã học chỉ đưa 100 từ gần nhất vào prompt; server vẫn kiểm tra trùng với 500 từ gần nhất và gọi lại một lần nếu trùng, lần cuối vẫn trùng thì dùng luôn vì bài học không hỏng.
 - Quy ước thứ tự của `learned`: **từ mới nhất đứng đầu**, giống thứ tự sắp giảm dần theo thời gian học khi đọc từ database, nên server cắt từ đầu mảng. Trước đây client gửi theo thứ tự thời gian (cũ nhất đứng đầu) trong khi server cũng cắt từ đầu, tức là giữ lại những từ cũ nhất. Nơi nào cung cấp danh sách này về sau cũng phải giữ đúng quy ước, nếu không lỗi sẽ không báo gì mà AI cứ lặp lại từ vừa học.
 - Bỏ hẳn `debugCurl` khỏi phản hồi API và khỏi giao diện. Chuỗi đó chứa Cloudflare account ID trong URL cùng toàn bộ prompt, không nên gửi xuống trình duyệt.
-- Tên hằng số trong `vocab-types.ts` (`ITEMS_PER_LESSON`, `OPTIONS_PER_QUESTION`, `WRITING_MAX_SCORE`) đặt trùng với nhánh đưa lịch sử học vào database, để khi rebase hai bên ít phải gộp tay.
+- Hằng số dùng chung nằm trong `vocab-types.ts`: `ITEMS_PER_PART` (5 câu mỗi phần), `OPTIONS_PER_QUESTION`, `WRITING_MAX_SCORE`. Component và script đều đọc từ đây, không viết lại số.
 - [src/app/vocabulary/vocabulary-client.tsx](../src/app/vocabulary/vocabulary-client.tsx): sửa điểm Part 3 hiển thị `/20` thành `/10` cho khớp thang chấm, và gửi `learned` theo đúng quy ước từ mới nhất đứng đầu.
 
 ### Lưu ý
@@ -28,12 +28,30 @@ Trang `/vocabulary` dùng model miễn phí `@cf/google/gemma-4-26b-a4b-it`, th�
 
 Phần gọi model và phần chấm bài giờ có test chạy bằng `npm run test`, nằm cạnh code nguồn trong `src/lib/*.test.ts`. Test không gọi Cloudflare thật mà thay `fetch` bằng phản hồi giả, nên chạy nhanh, miễn phí và chạy được trên mọi máy.
 
-- [cloudflare-ai.test.ts](../src/lib/cloudflare-ai.test.ts): `parseJson` chịu được markdown, chữ thừa và dấu phẩy cuối mảng; `askJson` gọi lại đúng một lần kèm lý do, dùng `fallback` ở lần cuối, báo lỗi rõ khi Cloudflare trả mã lỗi.
-- [vocab-types.test.ts](../src/lib/vocab-types.test.ts): `normalizeLesson` sửa các lệch định dạng mà model hay mắc, `describeLessonProblem` nêu đúng lỗi đầu tiên.
-- [vocab-grading.test.ts](../src/lib/vocab-grading.test.ts): phần nào code tự chấm, phần nào gửi AI, ghép kết quả theo id hoặc theo vị trí, và tổng điểm do code cộng.
+- [vocab-grading.test.ts](../src/lib/vocab-grading.test.ts): điểm từng phần do `summarizeGrade` cộng, `countAnswered` đếm câu đã làm, `scoreTone` chia mức điểm.
+- [vocab-practice.test.ts](../src/lib/vocab-practice.test.ts): `acceptPracticeExercises` ghép từ gốc với bài tập AI, bỏ qua `words` do AI tự chế, báo đúng tên trường khi thiếu câu.
+- [vocab-session.test.ts](../src/lib/vocab-session.test.ts): `parseSessionDetail` đọc dữ liệu hỏng mà không ném lỗi, chỉ bật cờ `lessonBroken` hoặc `gradeBroken`.
+- [vocab-history.test.ts](../src/lib/vocab-history.test.ts), [date.test.ts](../src/lib/date.test.ts): nhóm lịch sử theo ngày và mốc nửa đêm giờ Việt Nam.
+- [vocab-draft.test.ts](../src/lib/vocab-draft.test.ts): đọc và ghi bản nháp bài làm trong `localStorage`.
+
+Phần gọi Cloudflare (`cloudflare-ai.ts`) và phần chuẩn hoá bài học (`vocab-types.ts`) hiện còn kiểm bằng hai script `npm run verify:vocab` và `npm run verify:grading`, chưa có test `node:test` đi kèm. Đây là việc còn nợ, đã ghi trong `PLAN.md`.
 
 Mỗi lần gọi `askJson` ghi đúng một dòng log dạng `[ai] {...}` gồm tên tác vụ (`lesson` hoặc `grading`), kết quả (`ok`, `fallback`, `failed`, `error`), tổng thời gian, và từng lần gọi model với thời gian, số token, có bị cắt cụt hay không, lý do bị loại. Log cố tình không chứa prompt hay bài làm của học viên. Trên server xem bằng:
 
 ```bash
 docker compose logs app | grep '\[ai\]'
 ```
+
+## Bài luyện tập lại từ một buổi học cũ (US-02)
+
+Từ trang chi tiết một buổi học, người học bấm **Tạo bài luyện tập** để xin một bộ câu hỏi mới cho đúng năm từ của buổi đó.
+
+- Client chỉ gửi `{ action: "practice", sessionId }`. Server tự đọc buổi gốc theo `userId` của phiên đăng nhập, nên không ai xin được bài luyện tập cho buổi học của người khác, và client cũng không thể tự đặt nội dung bài học.
+- **AI chỉ sinh phần bài tập**: `multipleChoice`, `fillBlanks`, `writingPrompts`. Năm từ được code ghép lại nguyên văn từ buổi gốc trong `acceptPracticeExercises`, nếu model tự ý trả về `words` thì phần đó bị bỏ qua. Cách này giảm số token phải sinh và bảo đảm bộ từ không bị đổi.
+- **Tiêu đề do code đặt**, không nhờ AI. `practiceTitle()` ghép thành `Luyện tập: <tiêu đề gốc>` và không cộng dồn tiền tố khi luyện tập lại một bài vốn đã là bài luyện tập.
+- Câu hỏi của buổi gốc được gửi kèm trong khối `DATA` để model tránh ra lại đúng câu cũ. Prompt luyện tập cố tình **không** có câu cấm dùng từ đã học, vì luyện tập chính là dùng lại từ cũ.
+- Kết quả vẫn đi qua `normalizeLesson` rồi `checkLesson` trong hàm `accept` của `askJson`, dùng chung cơ chế gọi lại tối đa một lần.
+- Bài luyện tập lưu thành một buổi học mới, trỏ về buổi gốc bằng cột `practiceOfId` của `VocabSession`. Cột này cố ý không khai báo quan hệ khoá ngoại, để xoá buổi gốc không kéo theo bài luyện tập.
+- `startSession` vẫn `upsert` từ đã học theo `(userId, termKey)`, nên luyện tập lại năm từ cũ **không sinh thẻ trùng** trong bộ "Từ vựng hằng ngày", chỉ cập nhật `lastSeenAt`. Điều này được kiểm trong `npm run verify:vocab`.
+
+Chi tiết đặc tả và các quyết định của chủ dự án nằm trong [US-02](US-02-giao-dien-hoc-tu-vung.md).

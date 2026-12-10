@@ -50,3 +50,31 @@ Nguyên nhân: `<html>`/`<body>` trước đó dùng `h-full` (tương đương 
 Thêm phòng hờ ở ô nhập của trang Luyện tập: `onFocus` gọi `scrollIntoView({ block: "center" })` sau 300ms (đợi animation bàn phím chạy xong mới cuộn, gọi ngay lúc focus sẽ cuộn sai vị trí vì layout chưa kịp co lại).
 
 **Giới hạn đã biết:** vẫn không tự test được trên thiết bị thật (cần iPhone thật, bàn phím ảo không mô phỏng được qua curl/code review). Đây là lần thử fix thứ 2 cho cùng vấn đề — nếu vẫn còn lỗi sau khi deploy, cần debug trực tiếp bằng Safari Web Inspector kết nối từ Mac (Settings > Safari > Advanced > Web Inspector trên iPhone, rồi Safari trên Mac > Develop > tên iPhone) để xem chính xác layout đang tính toán sai ở đâu, thay vì đoán tiếp.
+
+## Quy ước giao diện của màn Học từ vựng (US-02)
+
+Các quy ước dưới đây áp dụng cho mọi màn có nhiều bước hoặc có bài làm, không riêng `/vocabulary`.
+
+### Thanh bước
+- Màn học chia ba bước **Từ vựng · Bài tập · Kết quả**, dựng trong [study-steps.tsx](../src/app/vocabulary/components/study-steps.tsx). Bước đang mở tô nền `brand`, bước chưa mở được thì `disabled` chứ không ẩn đi, để người học biết trước luồng có mấy bước.
+- Bước nào đang mở nằm trong URL (`/vocabulary?session=...&step=...`), không nằm trong state. Nhờ vậy bấm quay lại, mở lại app hay chia sẻ đường dẫn đều về đúng chỗ, và trang chi tiết chỉ cần trỏ `?session=...&step=exercise` là mở được bài đang làm dở.
+
+### Thẻ lật dùng chung
+- Thẻ lật của từ vựng dùng lại đúng các class `.flip-card-inner`, `.is-flipped`, `.flip-card-face`, `.flip-card-back` đã có sẵn trong [globals.css](../src/app/globals.css) cho màn ôn flashcard. Không viết bộ CSS lật thứ hai.
+- Đã thêm `@media (prefers-reduced-motion: reduce) { .flip-card-inner { transition: none; } }`. Người bật giảm chuyển động thì thẻ đổi mặt ngay, không xoay.
+- Thẻ cao cố định `h-72`, mặt sau dài hơn thì cuộn bên trong thẻ. Nút loa gọi `event.stopPropagation()`, nếu không thì mỗi lần nghe phát âm là thẻ lật theo.
+- Băng trượt ([word-carousel.tsx](../src/app/vocabulary/components/word-carousel.tsx)) dùng `snap-x snap-mandatory overflow-x-auto`, chỉ số thẻ hiện tại đọc từ sự kiện cuộn. Không thêm thư viện carousel.
+
+### Nút ghim đáy
+- Nút hành động chính của một bước dài (Nộp bài) ghim ở đáy màn hình, cách đáy đúng `calc(4rem + env(safe-area-inset-bottom))`: `4rem` cho thanh tab dưới, phần còn lại cho vạch home của iPhone. Dùng lại con số này cho mọi nút ghim đáy sau này.
+- Ô nhập luôn render tối thiểu 16px vì rào chắn chống zoom trong `globals.css`. Khi xếp nhiều ô trên một hàng phải tính trước chiều rộng, `text-xs` không có tác dụng.
+
+### Hỏi xác nhận không dùng hộp thoại của trình duyệt
+- Khi nộp bài còn câu trống, app hiện một khối xác nhận ngay trong trang ("Còn N câu chưa làm, vẫn nộp bài?"), không gọi `window.confirm`. App chạy toàn màn hình trên iPhone nên hộp thoại mặc định của Safari trông lạc lõng và có lúc bị thanh hệ thống che.
+
+### Trạng thái chờ và lỗi
+- [ai-waiting.tsx](../src/app/vocabulary/components/ai-waiting.tsx) hiện khung chờ đúng hình dạng phần sắp hiện, kèm số giây đã chờ. Mọi nút gửi yêu cầu AI bị khoá trong lúc chờ.
+- Lỗi hiện bằng tiếng Việt kèm nút **Thử lại** gửi lại đúng yêu cầu vừa hỏng.
+
+### Đọc localStorage mà không lệch hydrate
+- Bản nháp bài làm ([vocab-draft.ts](../src/lib/vocab-draft.ts)) đọc qua `useSyncExternalStore` với `getServerSnapshot` trả `null`. Đây là cách duy nhất được dùng trong repo này để đọc `localStorage`, vì lint của React Compiler cấm `setState` trong `useEffect` (bẫy số 4 trong `AGENTS.md`).
