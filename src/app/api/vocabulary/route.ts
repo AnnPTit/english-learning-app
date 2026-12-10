@@ -3,7 +3,9 @@ import { getSessionUser } from "@/lib/current-user";
 import { askJson } from "@/lib/cloudflare-ai";
 import { checkLesson, normalizeLesson, normalizeTerm, validLesson, type VocabLesson } from "@/lib/vocab-types";
 import { acceptAiGrading, buildGrade, planGrading, readAnswers } from "@/lib/vocab-grading";
-import { buildInternalGradingPrompt, buildLessonPrompt } from "@/lib/vocab-prompts";
+import { acceptPracticeExercises, previousQuestions } from "@/lib/vocab-practice";
+import { buildInternalGradingPrompt, buildLessonPrompt, buildPracticePrompt } from "@/lib/vocab-prompts";
+import { getSessionDetail } from "@/lib/vocab-store";
 
 export const runtime = "nodejs";
 
@@ -67,6 +69,29 @@ async function gradeLesson(lesson: VocabLesson, rawAnswers: unknown) {
   return buildGrade(plan, lesson, judged);
 }
 
+/**
+ * Sinh một bộ bài tập mới cho đúng các từ của một buổi học cũ.
+ *
+ * Client chỉ gửi `sessionId`, nội dung bài học do server tự đọc từ database
+ * theo người dùng đang đăng nhập. Nếu nhận bài học từ client thì ai cũng gửi
+ * lên được một bài tuỳ ý rồi bảo đó là buổi học của mình.
+ */
+async function practiceLesson(userId: string, sessionId: unknown) {
+  if (typeof sessionId !== "string" || !sessionId) return null;
+
+  const original = await getSessionDetail(userId, sessionId);
+  if (!original?.lesson) return null;
+
+  const lesson = await askJson<VocabLesson>({
+    prompt: buildPracticePrompt(original.lesson.words, previousQuestions(original.lesson)),
+    maxTokens: 2048,
+    temperature: 0.8,
+    accept: (raw) => acceptPracticeExercises(raw, original.lesson as VocabLesson),
+  });
+
+  return { lesson, practiceOfId: original.id };
+}
+
 export async function POST(req: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -77,6 +102,14 @@ export async function POST(req: NextRequest) {
     if (body.action === "generate") {
       const lesson = await generateLesson(readLearnedTerms(body.learned));
       return NextResponse.json({ lesson });
+    }
+
+    if (body.action === "practice") {
+      const result = await practiceLesson(user.id, body.sessionId);
+      if (!result) {
+        return NextResponse.json({ error: "Không tìm thấy buổi học gốc." }, { status: 404 });
+      }
+      return NextResponse.json(result);
     }
 
     if (body.action === "grade" && body.answers) {

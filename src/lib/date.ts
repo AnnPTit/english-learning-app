@@ -88,3 +88,13 @@ export function formatDateTimeVi(date: Date | string): string {
     year: "numeric",
   }).format(new Date(date));
 }
+
+/**
+ * Ngày lịch theo giờ Việt Nam của một thời điểm, dạng "YYYY-MM-DD".
+ *
+ * Khác `todayDateString` ở chỗ nhận vào thời điểm cụ thể, nên dùng được cho dữ
+ * liệu cũ và kiểm thử được quanh mốc nửa đêm.
+ */
+export function vnDateString(date: Date | string): string {
+  return new Date(new Date(date).getTime() + VN_OFFSET_MS).toISOString().slice(0, 10);
+}

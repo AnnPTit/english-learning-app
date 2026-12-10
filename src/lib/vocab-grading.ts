@@ -208,3 +208,53 @@ export function buildGrade(
     summary: ai?.summary ?? "Bạn chưa viết câu nào ở Part 3, hãy thử đặt câu với từng từ mới để ghi nhớ lâu hơn.",
   };
 }
+
+/** Điểm từng phần, do code cộng lại từ kết quả chấm. */
+export type GradeSummary = {
+  multipleChoice: number;
+  fillBlanks: number;
+  writing: number;
+  /** Tổng ba phần. Với bài do app chấm, con số này luôn bằng `grade.score`. */
+  total: number;
+};
+
+/**
+ * Cộng điểm từng phần từ một `VocabGrade`.
+ *
+ * Giao diện không tự cộng và cũng không hỏi AI, vì cộng sai thì người học mất
+ * lòng tin vào toàn bộ phần chấm. Kết quả nạp từ AI bên ngoài có thể cho tổng
+ * lệch với `grade.score` mà nó tự khai, nên nơi hiển thị phải tự so hai số.
+ */
+export function summarizeGrade(grade: VocabGrade): GradeSummary {
+  const multipleChoice =
+    grade.multipleChoice.filter((item) => item.correct).length * POINTS_PER_OBJECTIVE_ITEM;
+  const fillBlanks =
+    grade.fillBlanks.filter((item) => item.correct).length * POINTS_PER_OBJECTIVE_ITEM;
+  const writing = grade.writing.reduce((sum, item) => sum + item.score, 0);
+  return { multipleChoice, fillBlanks, writing, total: multipleChoice + fillBlanks + writing };
+}
+
+/** Tổng số câu của một bài, gồm cả ba phần. */
+export const TOTAL_QUESTIONS = ITEMS_PER_PART * 3;
+
+/**
+ * Số câu người học đã làm.
+ *
+ * Part 1 tính là đã làm khi đã chọn một đáp án. Part 2 và Part 3 tính là đã làm
+ * khi có ký tự khác khoảng trắng, nên gõ vài dấu cách không được tính.
+ */
+export function countAnswered(answers: VocabAnswers): number {
+  const chosen = answers.multipleChoice.filter((value) => value >= 0).length;
+  const filled = answers.fillBlanks.filter((value) => value.trim() !== "").length;
+  const written = answers.writing.filter((value) => value.trim() !== "").length;
+  return chosen + filled + written;
+}
+
+/** Mức điểm, để giao diện chọn màu. Dưới 50 là yếu, từ 80 trở lên là tốt. */
+export type ScoreTone = "low" | "mid" | "high";
+
+export function scoreTone(score: number): ScoreTone {
+  if (score >= 80) return "high";
+  if (score >= 50) return "mid";
+  return "low";
+}
