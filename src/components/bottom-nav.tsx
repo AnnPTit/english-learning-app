@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpenText, ListTodo, GraduationCap } from "lucide-react";
+import { BookOpenText, House, ListTodo, GraduationCap } from "lucide-react";
 
 const TABS = [
   { href: "/", label: "Bộ từ", icon: BookOpenText, match: (p: string) => p === "/" || p.startsWith("/decks") },
   { href: "/vocabulary", label: "Học", icon: GraduationCap, match: (p: string) => p.startsWith("/vocabulary") },
   { href: "/todos", label: "Việc cần làm", icon: ListTodo, match: (p: string) => p.startsWith("/todos") },
+  { href: "/rent", label: "Tiền trọ", icon: House, match: (p: string) => p.startsWith("/rent") },
 ];
 
 export function BottomNav() {
