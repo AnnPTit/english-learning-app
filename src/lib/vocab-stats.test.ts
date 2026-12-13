@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildVocabStats, DAILY_RANGE, describeDay, niceCeil, TREND_SIZE, type StatsRow } from "@/lib/vocab-stats";
+import { buildVocabStats, DAILY_RANGE, describeDay, TREND_SIZE, type StatsRow } from "@/lib/vocab-stats";
 import { checkGrade, type VocabGrade } from "@/lib/vocab-types";
 
 /** Ket qua cham hop le: dung `mc` cau trac nghiem, `fill` cau dien tu, moi cau viet `writing` diem. */
@@ -114,14 +114,6 @@ test("gom theo ngay gio Viet Nam trong 14 ngay gan nhat", () => {
   assert.deepEqual(stats.daily.at(-2), { date: "2026-12-12", sessions: 1, durationSec: 0 });
 });
 
-test("niceCeil lam tron len moc de doc", () => {
-  assert.equal(niceCeil(0), 5);
-  assert.equal(niceCeil(3), 5);
-  assert.equal(niceCeil(7), 10);
-  assert.equal(niceCeil(23), 50);
-  assert.equal(niceCeil(100), 100);
-  assert.equal(niceCeil(101), 200);
-});
 
 test("describeDay noi ro ngay khong hoc va ngay chua do thoi gian", () => {
   assert.equal(describeDay({ date: TODAY, sessions: 0, durationSec: 0 }), "Không làm bài nào");

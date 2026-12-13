@@ -31,6 +31,10 @@ model User {
 
   vocabSessions VocabSession[]
   vocabWords    VocabLearnedWord[]
+
+  rentSetting      RentSetting?
+  rentCosts        RentCost[]
+  electricReadings ElectricReading[]
 }
 
 model Deck {
@@ -149,4 +153,43 @@ model VocabLearnedWord {
 
   @@unique([userId, termKey])
   @@index([userId, createdAt])
+}
+
+/// Cài đặt dự tính tiền trọ, mỗi người dùng một dòng.
+model RentSetting {
+  userId        String   @id
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Giá điện chủ trọ tính, đồng cho mỗi kWh. Tính một giá cho mọi số điện,
+  /// không theo bậc thang của EVN, vì phòng trọ thường thu như vậy.
+  electricPrice Int      @default(3500)
+  /// Ngày chốt số điện hằng tháng, từ 1 đến 28. Kỳ tiền trọ bắt đầu từ ngày này.
+  billingDay    Int      @default(1)
+  updatedAt     DateTime @updatedAt
+}
+
+/// Một khoản chi phí cố định mỗi kỳ, ví dụ tiền phòng, tiền nước, internet.
+model RentCost {
+  id        String @id @default(cuid())
+  userId    String
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  amount    Int // đồng mỗi kỳ
+  sortOrder Int    @default(0)
+
+  @@index([userId, sortOrder])
+}
+
+/// Chỉ số công tơ điện ghi vào một ngày. Số điện dùng trong ngày là hiệu với
+/// lần ghi trước, tính bằng code chứ không lưu, để sửa một chỉ số cũ thì các
+/// ngày sau tự đúng theo.
+model ElectricReading {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      String // "YYYY-MM-DD" theo giờ Việt Nam
+  reading   Float // chỉ số công tơ, kWh
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, date])
 }
