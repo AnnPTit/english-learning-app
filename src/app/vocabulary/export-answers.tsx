@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Download, LoaderCircle } from "lucide-react";
 import { parseAiJson } from "@/lib/vocab-json";
 import { buildGradingPrompt, buildRepairPrompt, GRADE_SCHEMA } from "@/lib/vocab-prompts";
+import { readDurationSec } from "@/lib/vocab-timer";
 import { checkGrade, type VocabGrade, type VocabLesson } from "@/lib/vocab-types";
 import { recordGrade } from "./actions";
 import { CopyButton, downloadText, ErrorList, MAX_PASTE_BYTES, PANEL, readTextFile } from "./vocab-ui";
@@ -54,7 +55,7 @@ export function ExportAnswers({ lesson, answers, sessionId, alreadyGraded, onGra
 
       // Người dùng đã bấm xác nhận ở đây rồi, nên nạp đè là có chủ ý. Nút chỉ
       // đổi chữ để nói rõ việc này ghi đè kết quả cũ.
-      await recordGrade(sessionId, answers, parsed as VocabGrade, "IMPORT");
+      await recordGrade(sessionId, answers, parsed as VocabGrade, "IMPORT", readDurationSec(sessionId));
       onGraded(parsed as VocabGrade);
       setRaw("");
     } catch (e) {

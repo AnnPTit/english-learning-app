@@ -24,6 +24,8 @@ type Props = {
   busy: boolean;
   /** Lối phụ "nhờ AI bên ngoài chấm", đặt dưới cùng. */
   footer?: ReactNode;
+  /** Đồng hồ làm bài, hiện cạnh số câu đã làm. Bài đã chấm thì không có. */
+  timer?: ReactNode;
 };
 
 /** Câu điền từ, với chỗ trống đổi thành chữ người dùng vừa gõ. */
@@ -47,7 +49,7 @@ function BlankSentence({ sentence, typed }: { sentence: string; typed: string })
   );
 }
 
-export function ExerciseForm({ lesson, answers, onChange, onSubmit, busy, footer }: Props) {
+export function ExerciseForm({ lesson, answers, onChange, onSubmit, busy, footer, timer }: Props) {
   const done = countAnswered(answers);
 
   function setMultipleChoice(index: number, value: number) {
@@ -67,7 +69,10 @@ export function ExerciseForm({ lesson, answers, onChange, onSubmit, busy, footer
           <span>
             Đã làm {done}/{TOTAL_QUESTIONS} câu
           </span>
-          <span className="tabular-nums">{Math.round((done / TOTAL_QUESTIONS) * 100)}%</span>
+          <span className="flex items-center gap-3">
+            {timer}
+            <span className="tabular-nums">{Math.round((done / TOTAL_QUESTIONS) * 100)}%</span>
+          </span>
         </div>
         <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-indigo-950/10">
           <div

@@ -25,6 +25,7 @@ export type SessionRow = {
   lessonSource: string;
   gradeSource: string | null;
   practiceOfId: string | null;
+  durationSec: number | null;
 };
 
 export type SessionDetail = {
@@ -43,6 +44,8 @@ export type SessionDetail = {
   lessonSource: VocabSourceValue;
   gradeSource: VocabSourceValue | null;
   practiceOfId: string | null;
+  /** Thời gian làm bài tính bằng giây, rỗng nếu chưa đo được. */
+  durationSec: number | null;
 };
 
 function parseJsonSafely(json: string | null): unknown {
@@ -83,5 +86,6 @@ export function parseSessionDetail(row: SessionRow): SessionDetail {
     lessonSource: toSource(row.lessonSource),
     gradeSource: row.gradeSource === null ? null : toSource(row.gradeSource),
     practiceOfId: row.practiceOfId,
+    durationSec: row.durationSec,
   };
 }

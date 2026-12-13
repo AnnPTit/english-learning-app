@@ -1,7 +1,8 @@
 "use client";
 
-import { Check, LoaderCircle, RefreshCw, Volume2, X } from "lucide-react";
+import { Check, LoaderCircle, RefreshCw, Timer, Volume2, X } from "lucide-react";
 import { scoreTone, summarizeGrade, type ScoreTone, type VocabAnswers } from "@/lib/vocab-grading";
+import { formatDuration } from "@/lib/vocab-timer";
 import { WRITING_MAX_SCORE, type VocabGrade, type VocabLesson } from "@/lib/vocab-types";
 
 /**
@@ -28,6 +29,8 @@ type Props = {
   lesson: VocabLesson;
   answers: VocabAnswers | null;
   grade: VocabGrade;
+  /** Thời gian làm bài tính bằng giây, rỗng với buổi chưa đo. */
+  durationSec?: number | null;
   /** Trang chi tiết chỉ xem lại, không có nút làm bài mới. */
   readOnly?: boolean;
   onRestart?: () => void;
@@ -69,6 +72,7 @@ export function GradeResult({
   lesson,
   answers,
   grade,
+  durationSec,
   readOnly,
   onRestart,
   onPractice,
@@ -86,6 +90,12 @@ export function GradeResult({
             <span className="text-xl text-foreground/40">/100</span>
           </p>
           <p className="mt-1 text-sm text-foreground/70">{grade.summary}</p>
+          {durationSec != null && (
+            <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-indigo-950/5 px-2.5 py-1 text-xs text-foreground/65">
+              <Timer className="size-3.5" aria-hidden />
+              Thời gian làm bài <span className="tabular-nums">{formatDuration(durationSec)}</span>
+            </p>
+          )}
         </div>
 
         <div className="flex gap-2">

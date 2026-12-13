@@ -6,12 +6,14 @@ import { ClipboardPaste, LoaderCircle, Sparkles } from "lucide-react";
 import { clearDraft, parseDraft, readDraftRaw, writeDraft } from "@/lib/vocab-draft";
 import { countAnswered, readAnswers, TOTAL_QUESTIONS, type VocabAnswers } from "@/lib/vocab-grading";
 import type { SessionDetail, SessionSummary } from "@/lib/vocab-store";
+import { readDurationSec } from "@/lib/vocab-timer";
 import type { VocabGrade, VocabLesson } from "@/lib/vocab-types";
 import { recordGrade, startLessonSession } from "./actions";
 import { ExportAnswers } from "./export-answers";
 import { ImportLesson } from "./import-lesson";
 import { AiError, AiWaiting } from "./components/ai-waiting";
 import { ExerciseForm } from "./components/exercise-form";
+import { ExerciseTimer, finishExerciseTimer } from "./components/exercise-timer";
 import { GradeResult } from "./components/grade-result";
 import { LegacyMigration } from "./components/legacy-migration";
 import { SessionList } from "./components/session-list";
@@ -51,6 +53,7 @@ export default function VocabularyClient({ sessions, learnedTerms, session, init
   const [confirmSubmit, setConfirmSubmit] = useState(false);
 
   const [localGrade, setLocalGrade] = useState<VocabGrade | null>(null);
+  const [localDuration, setLocalDuration] = useState<number | null>(null);
   const [answers, setAnswers] = useState<VocabAnswers | null>(null);
   const [step, setStep] = useState<StudyStep>(initialStep);
 
@@ -61,6 +64,7 @@ export default function VocabularyClient({ sessions, learnedTerms, session, init
   if ((session?.id ?? null) !== adoptedId) {
     setAdoptedId(session?.id ?? null);
     setLocalGrade(null);
+    setLocalDuration(null);
     setAnswers(null);
     setStep(initialStep);
     setConfirmSubmit(false);
@@ -69,6 +73,7 @@ export default function VocabularyClient({ sessions, learnedTerms, session, init
   const sessionId = session?.id ?? null;
   const lesson = session?.lesson ?? null;
   const grade = localGrade ?? session?.grade ?? null;
+  const durationSec = localDuration ?? session?.durationSec ?? null;
 
   // Nháp đọc bằng useSyncExternalStore: lần render trên server trả null nên
   // không lệch lúc hydrate, sau đó React tự render lại với giá trị thật.
@@ -158,10 +163,15 @@ export default function VocabularyClient({ sessions, learnedTerms, session, init
     }
     setConfirmSubmit(false);
 
+    // Chốt thời gian ngay lúc bấm nộp, thời gian chờ AI chấm không tính vào bài.
+    const measured = readDurationSec(sessionId);
+
     void run(async () => {
       const data = await callApi("grade", { lesson, answers: currentAnswers });
-      await recordGrade(sessionId, currentAnswers, data.grade as VocabGrade, "APP");
+      await recordGrade(sessionId, currentAnswers, data.grade as VocabGrade, "APP", measured);
       clearDraft(sessionId);
+      finishExerciseTimer(sessionId);
+      if (measured !== null) setLocalDuration(measured);
       setLocalGrade(data.grade as VocabGrade);
       goToStep("result");
       router.refresh();
@@ -262,6 +272,11 @@ export default function VocabularyClient({ sessions, learnedTerms, session, init
             onChange={updateAnswers}
             onSubmit={submit}
             busy={working}
+            timer={
+              sessionId && grade === null ? (
+                <ExerciseTimer sessionId={sessionId} running={!working} />
+              ) : null
+            }
             footer={
               sessionId ? (
                 <ExportAnswers
@@ -270,9 +285,12 @@ export default function VocabularyClient({ sessions, learnedTerms, session, init
                   sessionId={sessionId}
                   alreadyGraded={grade !== null}
                   onGraded={(imported) => {
+                    const measured = readDurationSec(sessionId);
+                    if (measured !== null) setLocalDuration(measured);
                     setLocalGrade(imported);
                     setError("");
                     clearDraft(sessionId);
+                    finishExerciseTimer(sessionId);
                     goToStep("result");
                     router.refresh();
                   }}
@@ -288,6 +306,7 @@ export default function VocabularyClient({ sessions, learnedTerms, session, init
           lesson={lesson}
           answers={currentAnswers}
           grade={grade}
+          durationSec={durationSec}
           onPractice={practice}
           practiceBusy={working}
           onRestart={() => startNavigation(() => router.replace("/vocabulary"))}

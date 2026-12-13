@@ -55,3 +55,20 @@ Từ trang chi tiết một buổi học, người học bấm **Tạo bài luy�
 - `startSession` vẫn `upsert` từ đã học theo `(userId, termKey)`, nên luyện tập lại năm từ cũ **không sinh thẻ trùng** trong bộ "Từ vựng hằng ngày", chỉ cập nhật `lastSeenAt`. Điều này được kiểm trong `npm run verify:vocab`.
 
 Chi tiết đặc tả và các quyết định của chủ dự án nằm trong [US-02](US-02-giao-dien-hoc-tu-vung.md).
+
+## Đồng hồ làm bài và thống kê
+
+### Đồng hồ đếm thời gian làm bài
+- Đồng hồ hiện ở thanh tiến độ phía trên bài tập ([exercise-timer.tsx](../src/app/vocabulary/components/exercise-timer.tsx)), chỉ khi buổi học chưa chấm. Nó đếm lên, không đếm ngược, vì mục đích là để người học tự theo dõi tốc độ chứ không phải giới hạn thời gian.
+- **Chỉ đếm lúc màn làm bài đang mở và đang hiện trên màn hình.** Quay lại bước xem từ, khoá máy hay chuyển app (`visibilitychange`) đều làm đồng hồ dừng. Thời gian chờ AI chấm cũng không tính: số đo được chốt ngay lúc bấm nộp.
+- Số đo ghi vào `localStorage` mỗi giây dưới khoá `vocab-timer-v1-<sessionId>`, nên tải lại trang thì chạy tiếp từ chỗ cũ. **Chỉ lưu phần đã cộng dồn, không lưu mốc bắt đầu**, để app bị tắt ngang thì lần sau không bị cộng thêm cả khoảng thời gian app đóng.
+- Lúc nộp bài, `readDurationSec` đọc số giây rồi gửi kèm `recordGrade`. Server kiểm lại bằng `sanitizeDurationSec` (số nguyên từ 1 giây đến 6 giờ), giá trị sai thì bỏ qua chứ không làm hỏng việc lưu điểm. Lưu xong thì `finishExerciseTimer` xoá số đo và chặn đồng hồ còn gắn trên màn hình ghi lại.
+- Kết quả lưu vào cột `VocabSession.durationSec` (giây, có thể rỗng). Nạp lại kết quả chấm từ AI bên ngoài cho một buổi đã chấm thì giữ số đo cũ, không ghi đè bằng rỗng.
+- Phần tính toán thuần nằm trong [vocab-timer.ts](../src/lib/vocab-timer.ts), có test trong `vocab-timer.test.ts`.
+
+### Trang thống kê `/vocabulary/stats`
+- Vào từ nút **Thống kê** cạnh tiêu đề "Lịch sử học". Chỉ tính các buổi đã chấm.
+- Gồm bốn ô số (bài đã chấm, điểm trung bình kèm điểm cao nhất, từ đã học, tổng thời gian làm bài), biểu đồ đường điểm của 20 bài gần nhất, thanh tỉ lệ điểm theo từng phần (Chọn đáp án /25, Điền từ /25, Đặt câu /50), biểu đồ cột số phút làm bài mỗi ngày trong 14 ngày, và bảng số liệu thu gọn ở cuối trang.
+- Mọi phép tính nằm trong [vocab-stats.ts](../src/lib/vocab-stats.ts) (`buildVocabStats`, có test). Điểm từng phần tính lại bằng `summarizeGrade` từ `gradeJson`, kết quả chấm hỏng thì chỉ bị bỏ khỏi phần này. Mốc ngày theo giờ Việt Nam.
+- **Biểu đồ vẽ tay bằng SVG**, không thêm thư viện biểu đồ, để bundle nhỏ trên PWA. Biểu đồ đo bề ngang thật bằng `ResizeObserver` rồi vẽ đúng số pixel, nên nét và chữ không co giãn. Mỗi biểu đồ chỉ có một chuỗi số liệu nên chỉ dùng màu brand, không cần chú thích màu. Chạm hoặc rê chuột để xem số liệu từng điểm.
+- Các buổi làm trước khi có đồng hồ không có số đo thời gian, nên điểm trung bình thời gian chỉ tính trên các bài có đo, và biểu đồ thời gian hiện lời nhắc thay vì một biểu đồ trống khi 14 ngày qua chưa có số đo.
