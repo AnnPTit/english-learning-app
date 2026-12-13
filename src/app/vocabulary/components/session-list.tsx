@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { BookOpen, ChevronRight, RefreshCw, Sparkles } from "lucide-react";
+import { BarChart3, BookOpen, ChevronRight, RefreshCw, Sparkles } from "lucide-react";
 import { formatDateTimeVi } from "@/lib/date";
 import { scoreTone, type ScoreTone } from "@/lib/vocab-grading";
 import { groupByDay } from "@/lib/vocab-history";
 import type { SessionSummary } from "@/lib/vocab-store";
+import { formatDuration } from "@/lib/vocab-timer";
 
 /**
  * Lịch sử học, nhóm theo ngày và bấm vào được.
@@ -41,7 +42,16 @@ export function SessionList({ sessions, limit = 60 }: Props) {
 
   return (
     <section className="space-y-4">
-      <h2 className="font-semibold">Lịch sử học</h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-semibold">Lịch sử học</h2>
+        <Link
+          href="/vocabulary/stats"
+          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-brand-dark transition-colors hover:bg-indigo-50"
+        >
+          <BarChart3 className="size-4" />
+          Thống kê
+        </Link>
+      </div>
 
       {groups.map((group) => (
         <div key={group.date} className="space-y-2">
@@ -80,7 +90,12 @@ export function SessionList({ sessions, limit = 60 }: Props) {
                     </span>
                   ))}
                 </div>
-                <p className="text-xs text-foreground/40">{formatDateTimeVi(session.createdAt)}</p>
+                <p className="text-xs text-foreground/40">
+                  {formatDateTimeVi(session.createdAt)}
+                  {session.durationSec !== null && (
+                    <span className="tabular-nums"> · làm trong {formatDuration(session.durationSec)}</span>
+                  )}
+                </p>
               </div>
 
               <span

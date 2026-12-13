@@ -13,6 +13,7 @@ import {
   type MigrationResult,
   type VocabSourceValue,
 } from "@/lib/vocab-store";
+import { sanitizeDurationSec } from "@/lib/vocab-timer";
 import { checkGrade, checkLesson, type VocabGrade, type VocabLesson } from "@/lib/vocab-types";
 
 /**
@@ -55,19 +56,25 @@ export async function startLessonSession(
   return { sessionId };
 }
 
-/** Lưu bài làm và kết quả chấm. */
+/**
+ * Lưu bài làm và kết quả chấm.
+ *
+ * `durationSec` do đồng hồ ở client đo nên chỉ là số tham khảo: giá trị không
+ * hợp lệ thì bỏ qua, không làm hỏng việc lưu điểm.
+ */
 export async function recordGrade(
   sessionId: string,
   answers: unknown,
   grade: VocabGrade,
   source: VocabSourceValue,
+  durationSec?: number | null,
 ): Promise<void> {
   const user = await getCurrentUser();
 
   const check = checkGrade(grade);
   if (!check.ok) throw new Error(`Kết quả chấm không đúng cấu trúc: ${check.errors.join("; ")}`);
 
-  await saveGrade(user.id, sessionId, answers, grade, assertSource(source));
+  await saveGrade(user.id, sessionId, answers, grade, assertSource(source), sanitizeDurationSec(durationSec));
   revalidatePath("/vocabulary");
 }
 

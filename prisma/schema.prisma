@@ -116,6 +116,9 @@ model VocabSession {
   gradeSource  VocabSource?
   createdAt    DateTime     @default(now())
   gradedAt     DateTime?
+  /// Thời gian làm bài tính bằng giây, chỉ đếm lúc màn làm bài đang mở trên
+  /// màn hình. Rỗng với buổi chưa chấm hoặc buổi có từ trước khi có đồng hồ.
+  durationSec  Int?
 
   /// Buổi học gốc nếu đây là bài luyện tập lại các từ của buổi đó.
   ///

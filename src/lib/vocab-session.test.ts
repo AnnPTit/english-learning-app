@@ -48,6 +48,7 @@ function makeRow(overrides: Partial<SessionRow> = {}): SessionRow {
     lessonSource: "APP",
     gradeSource: null,
     practiceOfId: null,
+    durationSec: null,
     ...overrides,
   };
 }
@@ -108,4 +109,9 @@ test("gia tri nguon la la quy ve APP", () => {
 
 test("giu lai lien ket toi buoi hoc goc", () => {
   assert.equal(parseSessionDetail(makeRow({ practiceOfId: "goc-1" })).practiceOfId, "goc-1");
+});
+
+test("giu nguyen thoi gian lam bai da luu", () => {
+  assert.equal(parseSessionDetail(makeRow({ durationSec: 432 })).durationSec, 432);
+  assert.equal(parseSessionDetail(makeRow()).durationSec, null);
 });

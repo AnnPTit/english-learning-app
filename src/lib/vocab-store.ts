@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { ensureCardsForWords } from "@/lib/vocab-cards";
 import { parseSessionDetail, type SessionDetail, type VocabSourceValue } from "@/lib/vocab-session";
+import { buildVocabStats, type VocabStats } from "@/lib/vocab-stats";
 import {
   checkGrade,
   checkLesson,
@@ -30,6 +31,8 @@ export type SessionSummary = {
   gradeSource: VocabSourceValue | null;
   /** Buổi học gốc nếu đây là bài luyện tập. */
   practiceOfId: string | null;
+  /** Thời gian làm bài tính bằng giây, rỗng nếu chưa đo được. */
+  durationSec: number | null;
 };
 
 /** Một từ đã học trùng với từ đang định nạp vào. */
@@ -95,7 +98,37 @@ export async function listSessions(userId: string, limit = 60): Promise<SessionS
     lessonSource: row.lessonSource as VocabSourceValue,
     gradeSource: (row.gradeSource as VocabSourceValue | null) ?? null,
     practiceOfId: row.practiceOfId,
+    durationSec: row.durationSec,
   }));
+}
+
+/**
+ * Thống kê kết quả học cho trang `/vocabulary/stats`.
+ *
+ * Đọc mọi buổi đã chấm của người dùng. App cá nhân, mỗi ngày vài buổi, nên vài
+ * năm cũng chỉ vài nghìn dòng; khi nào chậm thì mới cần giới hạn theo thời gian.
+ */
+export async function getVocabStats(userId: string): Promise<VocabStats> {
+  const [rows, learnedWords] = await Promise.all([
+    prisma.vocabSession.findMany({
+      where: { userId, score: { not: null } },
+      select: { id: true, title: true, createdAt: true, score: true, gradeJson: true, durationSec: true },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.vocabLearnedWord.count({ where: { userId } }),
+  ]);
+
+  return buildVocabStats(
+    rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      createdAt: row.createdAt.toISOString(),
+      score: row.score ?? 0,
+      gradeJson: row.gradeJson,
+      durationSec: row.durationSec,
+    })),
+    learnedWords,
+  );
 }
 
 /** Buổi học này có thuộc người dùng này không. Dùng để kiểm tra quyền trước khi ghi. */
@@ -130,6 +163,7 @@ export async function getSessionDetail(userId: string, sessionId: string): Promi
     lessonSource: row.lessonSource,
     gradeSource: row.gradeSource,
     practiceOfId: row.practiceOfId,
+    durationSec: row.durationSec,
   });
 }
 
@@ -201,6 +235,7 @@ export async function saveGrade(
   answers: unknown,
   grade: VocabGrade,
   gradeSource: VocabSourceValue,
+  durationSec: number | null = null,
 ): Promise<void> {
   if (!checkGrade(grade).ok) throw new Error("Kết quả chấm không đúng cấu trúc.");
 
@@ -213,6 +248,8 @@ export async function saveGrade(
       score: Math.round(grade.score),
       gradeSource,
       gradedAt: new Date(),
+      // Nạp lại kết quả chấm từ AI bên ngoài thì không có số đo mới, giữ số cũ.
+      ...(durationSec !== null ? { durationSec } : {}),
     },
   });
 

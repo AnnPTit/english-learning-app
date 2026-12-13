@@ -75,7 +75,13 @@ export default async function SessionDetailPage({ params }: Props) {
       )}
 
       {session.lesson && session.grade && (
-        <GradeResult lesson={session.lesson} answers={session.answers} grade={session.grade} readOnly />
+        <GradeResult
+          lesson={session.lesson}
+          answers={session.answers}
+          grade={session.grade}
+          durationSec={session.durationSec}
+          readOnly
+        />
       )}
 
       {session.lesson && !session.grade && !session.gradeBroken && (
