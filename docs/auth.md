@@ -10,7 +10,7 @@ Từ đầu app chạy không có lớp xác thực nào, mọi request đều �
 Phiên đăng nhập là một cookie có chữ ký, không thêm thư viện ngoài và không có bảng session trong database.
 
 - [src/lib/auth.ts](../src/lib/auth.ts): nội dung phiên chỉ gồm id người dùng và thời điểm hết hạn, kèm chữ ký HMAC SHA-256 để máy chủ biết chuỗi đó do chính mình phát ra. Toàn bộ file dùng Web Crypto chứ không dùng module `crypto` của Node, nhờ vậy cùng một đoạn mã chạy được cả trong file proxy chạy ở môi trường Edge lẫn trong Server Action. File này cố tình không import Prisma, vì proxy nạp nó ở mỗi request và kéo client database vào sẽ làm proxy không chạy được.
-- [src/proxy.ts](../src/proxy.ts): chặn mọi đường dẫn với khách chưa đăng nhập. Đặt ở đây thay vì kiểm tra trong từng page, để trang mới thêm sau này mặc định đã được bảo vệ. Danh sách mở gồm `/login`, `/api/health` cho healthcheck của Docker, `/api/notify` vốn đã có lớp bảo vệ riêng bằng `x-notify-secret`, cùng `/manifest.webmanifest` và `/serwist` của phần PWA.
+- [src/proxy.ts](../src/proxy.ts): chặn mọi đường dẫn với khách chưa đăng nhập. Đặt ở đây thay vì kiểm tra trong từng page, để trang mới thêm sau này mặc định đã được bảo vệ. Danh sách mở gồm `/login`, `/api/session/clear` (xem mục "Phiên trỏ tới người dùng đã bị xoá"), `/api/health` cho healthcheck của Docker, `/api/notify` vốn đã có lớp bảo vệ riêng bằng `x-notify-secret`, cùng `/manifest.webmanifest` và `/serwist` của phần PWA.
 - [src/lib/current-user.ts](../src/lib/current-user.ts): `getCurrentUser` giữ nguyên chữ ký hàm nên hơn hai mươi chỗ gọi sẵn có không phải sửa gì, chỉ đổi phần thân từ "lấy user ADMIN đầu tiên" sang "đọc phiên, không có thì chuyển về `/login`". Thêm `getSessionUser` trả về `null` cho layout dùng.
 - [src/app/login/](../src/app/login/): màn đăng nhập cùng hai Server Action `signIn` và `signOut`. Form hoạt động được cả khi JavaScript chưa kịp tải, nhờ progressive enhancement sẵn có của Server Action.
 - [src/app/layout.tsx](../src/app/layout.tsx): thanh trên và thanh tab dưới chỉ hiện khi đã đăng nhập. Nhờ vậy màn đăng nhập dùng chung layout mà vẫn trống trải, không phải tách route group riêng.
@@ -21,6 +21,15 @@ Phiên đăng nhập là một cookie có chữ ký, không thêm thư viện ng
 - Khi email không tồn tại, `signIn` vẫn đem mật khẩu so với một hash bcrypt cố định. Nếu không, thời gian trả lời của hai trường hợp khác nhau và người lạ dựa vào đó đoán được email nào có trong hệ thống.
 - Có bộ đếm số lần thử sai giữ trong bộ nhớ tiến trình, tối đa 8 lần cho mỗi email trong 15 phút. Container khởi động lại là mất. Mục đích chỉ là làm chậm việc dò mật khẩu tự động, không phải một lớp chống tấn công đầy đủ.
 - Tham số `next` dùng để quay lại đúng trang sau khi đăng nhập được kiểm tra ở cả page lẫn Server Action, và loại riêng chuỗi bắt đầu bằng hai dấu gạch chéo vì trình duyệt coi đó là đường dẫn tuyệt đối sang tên miền khác.
+
+### Phiên trỏ tới người dùng đã bị xoá
+Lỗi gặp khi thử tính năng mới trên máy dev: xoá một user khỏi `dev.db` trong lúc trình duyệt vẫn giữ cookie phiên của user đó, sau đó mọi trang báo chuyển hướng quá nhiều lần. Proxy chỉ kiểm tra chữ ký nên coi request là đã đăng nhập và đẩy `/login` về `/`, còn `getCurrentUser` không tìm thấy user nên đẩy `/` về `/login`. Trên production, admin xoá một thành viên đang đăng nhập cũng sẽ gây ra đúng vòng lặp này.
+
+Cách sửa:
+- Thêm route handler `GET /api/session/clear` ([route.ts](../src/app/api/session/clear/route.ts)), đường dẫn lưu ở hằng `CLEAR_SESSION_PATH` trong `src/lib/auth.ts` và đã thêm vào danh sách mở của proxy. Route này xoá cookie rồi chuyển về `/login`. Phải dùng route handler vì Server Component không được xoá cookie.
+- `getCurrentUser` phân biệt hai trường hợp: không có phiên hợp lệ thì vẫn về `/login` như cũ, còn có phiên hợp lệ mà không còn user thì chuyển tới route xoá cookie.
+- Route xoá cookie tự kiểm tra lại phiên qua `resolveStaleSession` trong `src/lib/auth.ts` và chỉ xoá khi phiên hỏng, hết hạn hoặc user không còn tồn tại. Phiên còn tốt thì giữ nguyên và đưa về `/`. Như vậy một đường link lạ trỏ tới route này không đăng xuất được người đang dùng bình thường. Hàm nhận việc tra user dưới dạng tham số, để `auth.ts` vẫn không phải import Prisma.
+- Không sửa proxy để tra database, vì proxy chạy ở mỗi request và không được kéo Prisma vào.
 
 ### Biến môi trường mới
 | Biến | Mô tả |
