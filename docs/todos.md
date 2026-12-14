@@ -36,13 +36,13 @@ Liệt kê 30 ngày gần nhất (mới nhất lên đầu), mỗit ngày hiện
 
 Trang `/todos` hiện hiển thị việc ở mọi ngày trong một danh sách. Ngày tạo vẫn được lưu trong `Todo.date` để giữ nguyên trang thống kê theo ngày. Người dùng có thể đánh dấu một việc là bỏ qua; việc này chuyển sang nhóm riêng và không xuất hiện trong danh sách nhắc Telegram, đồng thời có thể đưa lại vào danh sách cần làm. Trạng thái mới được lưu ở `Todo.skipped`.
 
-Nhắc Todo tự động chạy cố định lúc **9:00 sáng** và **16:30** giờ Việt Nam (cron trong container chạy lần lượt lúc 02:00 và 09:30 UTC). Chỉ cài cron khi đã cấu hình Telegram Bot token và chat ID.
+Nhắc Todo tự động chạy cố định lúc **9:00 sáng** và **16:30** giờ Việt Nam (do tiến trình nhắc việc trong container tính theo giờ Việt Nam). Chỉ bật nhắc việc khi đã cấu hình Telegram Bot token và chat ID.
 
 ## Todo theo ngày, ưu tiên kéo thả và nhắc riêng từng việc
 
 Trang `/todos` quay lại chế độ chọn ngày: việc được thêm vào ngày đang xem, có thể chọn ngày trong tương lai. Việc chưa hoàn thành từ các ngày trước được gom vào mục lưu trữ khi xem hôm nay; mỗi dòng hiển thị cả ngày dự kiến và ngày tạo. Ngày tạo vốn đã được lưu trong `Todo.createdAt`.
 
-Thứ tự ưu tiên được lưu theo `Todo.sortOrder` trong từng ngày. Người dùng có thể kéo tay nắm, hoặc dùng nút lên/xuống. Mỗi việc hỗ trợ nhắc sau 30 phút, sau một giờ, hoặc đặt thời điểm cụ thể theo giờ Việt Nam. Cron kiểm tra nhắc riêng mỗi phút; hai bản tổng hợp hàng ngày lúc 9:00 và 16:30 vẫn được giữ lại.
+Thứ tự ưu tiên được lưu theo `Todo.sortOrder` trong từng ngày. Người dùng có thể kéo tay nắm, hoặc dùng nút lên/xuống. Mỗi việc hỗ trợ nhắc sau 30 phút, sau một giờ, hoặc đặt thời điểm cụ thể theo giờ Việt Nam. Tiến trình nhắc việc kiểm tra nhắc riêng mỗi phút; hai bản tổng hợp hàng ngày lúc 9:00 và 16:30 vẫn được giữ lại.
 
 ## Thông báo nhắc Todo qua Telegram Bot
 
@@ -53,11 +53,12 @@ Gửi tin nhắn nhắc todo chưa hoàn thành trong ngày qua Telegram Bot, h�
 - [src/lib/notify-todos.ts](../src/lib/notify-todos.ts): logic tổng hợp todo chưa xong hôm nay và gửi tin nhắn dạng: "Bạn còn 3 việc chưa xong (đã xong 2/5): 1. ... 2. ... 3. ..." kèm link mở app.
 - [src/app/api/notify/route.ts](../src/app/api/notify/route.ts): `GET /api/notify` — endpoint gọi tay khi cần. Bảo vệ bằng header `x-notify-secret` khớp `NOTIFY_SECRET` trong env (tránh người lạ gọi spam).
 
-### Cron tự động trong Docker
-- [scripts/notify-cron.sh](../scripts/notify-cron.sh): shell script gọi `/api/notify` từ bên trong container.
-- [scripts/entrypoint.sh](../scripts/entrypoint.sh): entrypoint mới thay thế `CMD` cũ — chạy migration, setup cron cố định lúc 9:00 và 16:30 giờ Việt Nam (02:00 và 09:30 UTC), rồi start Next.js.
-- [Dockerfile](../Dockerfile): stage `runner` đã thêm `curl` và `cron` vào image.
-- Lịch cron cố định trong entrypoint, không cần biến môi trường lịch.
+### Lịch nhắc việc tự động trong Docker
+- [scripts/notify-scheduler.mjs](../scripts/notify-scheduler.mjs): tiến trình Node chạy nền, mỗi phút gọi `/api/notify/reminders` và gọi `/api/notify` lúc 9:00 và 16:30 giờ Việt Nam. Log có tiền tố `[notify]`, chỉ ghi mã HTTP và các trường số, không ghi nội dung việc.
+- [src/lib/notify-schedule.mjs](../src/lib/notify-schedule.mjs): phần tính lịch (việc nào đến hạn trong phút nào), viết bằng JavaScript thuần để `node` chạy thẳng trong container, có test trong `notify-schedule.test.ts`.
+- [scripts/entrypoint.sh](../scripts/entrypoint.sh): chạy migration, bật tiến trình nhắc việc khi đã có `TELEGRAM_BOT_TOKEN` và `TELEGRAM_CHAT_ID`, rồi start Next.js.
+
+**Sự cố 14/12/2026, lý do bỏ cron:** trước đây entrypoint cài lịch bằng `crontab` của gói `cron` (apt). Image trên TV box không có `crontab` dù Dockerfile có bước cài, và vì entrypoint dùng `set -e` nên container thoát trước khi start Next.js, khởi động lại liên tục và app ngừng phục vụ hoàn toàn. Từ đó: lịch nhắc việc chạy bằng Node, không phụ thuộc gói apt nào, và lỗi ở phần nhắc việc không bao giờ được làm dừng container. Stage `runner` hiện chỉ cài `openssl` cho Prisma. Nguyên nhân gốc vì sao file của bước apt không có trong image trên TV box vẫn chưa xác định (xem [infra-deploy.md](infra-deploy.md)).
 
 ### Biến môi trường mới
 | Biến | Mô tả |

@@ -20,13 +20,14 @@ RUN npm run build
 FROM node:22-bookworm-slim AS runner
 WORKDIR /app
 ENV NODE_ENV=production
-# curl dùng cho cron script gọi /api/notify và healthcheck
-RUN apt-get update && apt-get install -y --no-install-recommends curl cron \
+# openssl để Prisma nhận diện được libssl. Nhắc việc chạy bằng Node
+# (scripts/notify-scheduler.mjs) nên không cần cài cron hay curl nữa.
+RUN apt-get update && apt-get install -y --no-install-recommends openssl \
   && rm -rf /var/lib/apt/lists/*
 # Copy toàn bộ (kể cả devDependencies) để chắc chắn không thiếu dependency
 # nào lúc runtime, chấp nhận đánh đổi image to hơn một chút.
 COPY --from=builder /app ./
-RUN mkdir -p /app/data && chmod +x /app/scripts/notify-cron.sh
+RUN mkdir -p /app/data
 
 EXPOSE 3000
 
