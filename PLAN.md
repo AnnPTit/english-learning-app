@@ -15,6 +15,7 @@ Cập nhật mục này trước khi rời máy, để agent ở máy khác (Cla
 - Khi deploy nhánh này phải chạy `prisma migrate deploy` vì có migration mới thêm cột `practiceOfId` vào bảng `VocabSession`.
 - Nhánh `feat/vocab-timer-stats` (đã commit 87d7f0b, đã push, chờ tạo PR): đồng hồ đếm thời gian làm bài và trang `/vocabulary/stats` có biểu đồ, xem mục "Đồng hồ làm bài và thống kê" trong [docs/vocabulary-ai.md](docs/vocabulary-ai.md). `npm run check` và `npm run build` pass, đã xem thử ở khổ 375px trên máy dev. **Khi deploy phải chạy `prisma migrate deploy`** vì có migration thêm cột `durationSec` vào `VocabSession`. Chưa thử trên iPhone thật việc đồng hồ dừng khi khoá máy.
 - Tính năng **Tiền trọ** (`/rent`, `/rent/stats`) đang nằm chưa commit trên nhánh `feat/vocab-timer-stats`, cần tách sang nhánh riêng trước khi commit. Xem [docs/rent.md](docs/rent.md). **Khi deploy phải chạy `prisma migrate deploy`** vì có migration `add_rent_and_electric`.
+- Nhánh `claude/dazzling-dubinsky-f3efa7` (đã commit, chưa push, chưa có PR): sửa vòng lặp chuyển hướng giữa `/` và `/login` khi cookie phiên hợp lệ nhưng user đã bị xoá khỏi database. Thêm route `/api/session/clear` xoá cookie rồi về `/login`, xem mục "Phiên trỏ tới người dùng đã bị xoá" trong [docs/auth.md](docs/auth.md). Không có migration.
 - Tối ưu tốc độ trang `/vocabulary` đã vào `main` qua PR #5, nhưng **chưa đo thời gian phản hồi thật** với Cloudflare vì máy phát triển chưa có `CLOUDFLARE_ACCOUNT_ID` và `CLOUDFLARE_API_TOKEN`.
 
 ## Việc tiếp theo

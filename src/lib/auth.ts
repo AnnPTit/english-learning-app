@@ -13,6 +13,17 @@
 
 export const AUTH_COOKIE = "hoc_tieng_anh_session";
 
+/**
+ * Route handler xoá cookie phiên rồi đưa về /login.
+ *
+ * Dùng khi cookie có chữ ký hợp lệ nhưng người dùng trong đó đã bị xoá khỏi
+ * database. Proxy chỉ kiểm tra chữ ký nên vẫn coi request là đã đăng nhập và
+ * đẩy /login về /, còn trang thì không tìm thấy người dùng và đẩy / về /login,
+ * thành vòng lặp chuyển hướng. Server Component không xoá được cookie, nên
+ * việc xoá phải đi qua route handler này.
+ */
+export const CLEAR_SESSION_PATH = "/api/session/clear";
+
 /** Phiên sống 30 ngày, đủ để không phải đăng nhập lại mỗi lần mở PWA. */
 export const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
@@ -87,4 +98,26 @@ export async function verifySessionToken(token: string | undefined): Promise<str
 
   const expected = await sign(`${userId}.${expiresAtRaw}`);
   return equalsInConstantTime(signature, expected) ? userId : null;
+}
+
+/**
+ * Quyết định của route xoá phiên: có xoá cookie không và chuyển về đâu.
+ *
+ * Chỉ xoá khi phiên không còn dùng được, tức là chuỗi phiên sai, hết hạn, hoặc
+ * người dùng trong đó không còn tồn tại. Phiên còn tốt thì giữ nguyên và đưa
+ * về trang chủ, để một đường link lạ trỏ tới route này không đăng xuất được
+ * người đang dùng bình thường.
+ *
+ * Việc tra người dùng được truyền vào dưới dạng hàm, vì file này không được
+ * import Prisma (xem ghi chú đầu file).
+ */
+export async function resolveStaleSession(
+  token: string | undefined,
+  userExists: (userId: string) => Promise<boolean>,
+): Promise<{ clearCookie: boolean; location: "/" | "/login" }> {
+  const userId = await verifySessionToken(token);
+  if (userId && (await userExists(userId))) {
+    return { clearCookie: false, location: "/" };
+  }
+  return { clearCookie: true, location: "/login" };
 }

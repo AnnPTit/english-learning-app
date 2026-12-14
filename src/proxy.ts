@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { AUTH_COOKIE, verifySessionToken } from "@/lib/auth";
+import { AUTH_COOKIE, CLEAR_SESSION_PATH, verifySessionToken } from "@/lib/auth";
 
 /**
  * Chặn mọi đường dẫn với khách chưa đăng nhập, trừ các mục dưới đây.
@@ -15,9 +15,13 @@ import { AUTH_COOKIE, verifySessionToken } from "@/lib/auth";
  *   bên trong container gọi nó cũng không mang cookie.
  * - /manifest.webmanifest cùng /serwist là phần PWA, trình duyệt tải trước khi
  *   người dùng kịp đăng nhập.
+ * - CLEAR_SESSION_PATH xoá cookie phiên đã mồ côi. Nó tự kiểm tra phiên, chỉ
+ *   xoá khi người dùng không còn tồn tại, và phải luôn tới được kể cả khi
+ *   cookie đã hỏng hay hết hạn.
  */
 const PUBLIC_PREFIXES = [
   "/login",
+  CLEAR_SESSION_PATH,
   "/api/health",
   "/api/notify",
   "/manifest.webmanifest",
