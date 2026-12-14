@@ -91,6 +91,12 @@ model Todo {
   remindAt             DateTime?
   remindedAt           DateTime?
   repeatUntilCompleted Boolean   @default(false)
+  // Hoạt động trong thời khoá biểu tuần cũng là một Todo, nên tick xong, xoá
+  // hay hẹn giờ ở màn nào thì màn kia đổi theo mà không cần đồng bộ hai bảng.
+  inTimetable          Boolean   @default(false)
+  startTime            String? // "HH:MM" theo giờ Việt Nam
+  endTime              String? // "HH:MM", chỉ có khi đã có startTime
+  note                 String?
   createdAt            DateTime  @default(now())
 
   @@index([userId, date, sortOrder])

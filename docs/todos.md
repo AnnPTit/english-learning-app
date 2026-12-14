@@ -84,3 +84,21 @@ Theo phản hồi khi dùng thật trên iPhone, form thêm việc trước đó
 
 ### Đã kiểm tra
 Chạy thật bằng trình duyệt ở khổ màn hình điện thoại với dữ liệu trong database, không chỉ đọc code: thêm việc mới xác nhận không kèm giờ nhắc, chạm tên việc mở đúng bảng hẹn giờ, bấm Sau 30 phút và Sau 1 giờ lưu đúng mốc và dòng Nhắc lúc hiện ra, bấm Hủy nhắc xóa sạch mốc nhắc. Build lại xác nhận `/todos` vẫn là `ƒ (Dynamic)`.
+
+## Thời khoá biểu tuần (`/todos/week`)
+
+Lên kế hoạch trước cho một tuần: mỗi ngày từ thứ Hai đến Chủ nhật có các hoạt động, kèm giờ bắt đầu, giờ kết thúc và ghi chú (đều không bắt buộc). Mở từ nút **Lịch tuần** ở đầu trang `/todos`.
+
+### Quyết định thiết kế
+- **Hoạt động chính là một Todo**, không phải bảng riêng. Model `Todo` có thêm `inTimetable`, `startTime`, `endTime` ("HH:MM" giờ Việt Nam) và `note`, migration `add_todo_timetable` (chỉ thêm cột, dữ liệu cũ giữ nguyên). Nhờ vậy tick xong, bỏ qua, xoá hay hẹn giờ ở màn nào thì màn kia đổi theo, không có bước đồng bộ nào có thể lệch.
+- Màn thời khoá biểu chỉ hiện Todo có `inTimetable = true`. Việc thường của ngày đó được báo bằng dòng "Còn N việc khác trong ngày", bấm vào mở `/todos?date=...`. Ngược lại, ở `/todos` hoạt động hiện nhãn **Lịch tuần · giờ**, bấm vào mở đúng tuần.
+- Thêm một lần được nhiều ngày (ví dụ luyện nói thứ Tư, thứ Năm, thứ Sáu): tạo một Todo cho mỗi ngày, sau đó sửa từng cái riêng.
+- Trong ngày, hoạt động có giờ xếp theo giờ, không có giờ xếp sau (`compareActivities`).
+- **Chép tuần trước** tạo bản sao chưa xong của các hoạt động tuần trước sang tuần đang xem, bỏ qua hoạt động đã có (cùng ngày, cùng tên không phân biệt hoa thường, cùng giờ bắt đầu), nên bấm nhiều lần không bị trùng. Bản sao không mang theo lời nhắc.
+- **Nhắc lúc bắt đầu** đặt `remindAt` đúng giờ bắt đầu, dùng lại cron nhắc riêng từng việc đã có. Khi sửa hoạt động mà bỏ tick, chỉ xoá lời nhắc nếu nó đúng là nhắc lúc bắt đầu; lời nhắc đặt riêng ở `/todos` được giữ (`nextRemindAt`).
+- Bản tổng hợp Telegram lúc 9:00 và 16:30 **không** kể các hoạt động thời khoá biểu của những ngày chưa tới, để lên lịch cả tuần không làm tin nhắn dài thêm. Việc thường đặt cho ngày tương lai vẫn được nhắc như trước.
+- Mọi action trong `/todos` giờ gọi `revalidatePath("/todos", "layout")` để làm mới cả danh sách, thống kê và thời khoá biểu.
+- Logic thuần ở [src/lib/timetable.ts](../src/lib/timetable.ts) (có test), đọc ghi ở [src/lib/timetable-store.ts](../src/lib/timetable-store.ts).
+
+### Đã kiểm tra
+`npm run check` và `npm run build` pass, `/todos/week` là `ƒ (Dynamic)`. Đã chạy bản build trên máy dev ở khổ 375px: chép tuần trước, thêm một hoạt động vào ba ngày có bật nhắc (đã kiểm `remindAt` đúng giờ Việt Nam), tick xong ở lịch tuần thấy chuyển sang Đã xong ở `/todos`, báo lỗi khi giờ kết thúc trước giờ bắt đầu, chuyển hoạt động sang ngày khác và đổi giờ, xoá ở `/todos` thì lịch tuần mất theo. Chưa thử trên iPhone thật (ô chọn giờ của iOS) và chưa thử tin nhắn Telegram thật.

@@ -22,6 +22,7 @@ import {
   toggleTodoSkipped,
 } from "./actions";
 import { formatDateTimeVi, formatDateVi, toDateTimeLocalVi } from "@/lib/date";
+import { formatTimeRange } from "@/lib/timetable";
 
 export type TodoItemData = {
   id: string;
@@ -34,6 +35,10 @@ export type TodoItemData = {
   remindAt: string | null;
   remindedAt: string | null;
   repeatUntilCompleted: boolean;
+  inTimetable: boolean;
+  startTime: string | null;
+  endTime: string | null;
+  note: string | null;
 };
 
 /**
@@ -249,6 +254,15 @@ export function TodoList({
             </div>
 
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 pl-1 text-[11px] text-foreground/40">
+              {todo.note && <span className="w-full text-xs text-foreground/55">{todo.note}</span>}
+              {todo.inTimetable && (
+                <Link
+                  href={`/todos/week?week=${todo.date}`}
+                  className="rounded-md bg-indigo-50 px-1.5 py-0.5 font-medium text-brand-dark"
+                >
+                  {todo.startTime ? `Lịch tuần · ${formatTimeRange(todo.startTime, todo.endTime)}` : "Lịch tuần"}
+                </Link>
+              )}
               {showAssignedDate && <span>Ngày dự kiến: {formatDateVi(todo.date)}</span>}
               <span>Ngày tạo: {formatDateTimeVi(todo.createdAt)}</span>
               {todo.remindAt && (

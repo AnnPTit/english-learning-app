@@ -1,6 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+
+// Mọi action làm mới cả nhánh `/todos` vì thời khoá biểu ở `/todos/week` cũng
+// hiển thị chính các Todo này.
 import { getCurrentUser } from "@/lib/current-user";
 import { prisma } from "@/lib/prisma";
 import { isDateString, parseDateTimeLocalVi, todayDateString } from "@/lib/date";
@@ -29,7 +32,7 @@ export async function createTodo(formData: FormData) {
       sortOrder: (lastTodo?.sortOrder ?? 0) + 1,
     },
   });
-  revalidatePath("/todos");
+  revalidatePath("/todos", "layout");
 }
 
 export async function toggleTodo(todoId: string) {
@@ -45,8 +48,7 @@ export async function toggleTodo(todoId: string) {
       ...(!todo.completed ? { remindedAt: null } : {}),
     },
   });
-  revalidatePath("/todos");
-  revalidatePath("/todos/stats");
+  revalidatePath("/todos", "layout");
 }
 
 export async function toggleTodoSkipped(todoId: string) {
@@ -58,7 +60,7 @@ export async function toggleTodoSkipped(todoId: string) {
     where: { id: todoId },
     data: { skipped: !todo.skipped },
   });
-  revalidatePath("/todos");
+  revalidatePath("/todos", "layout");
 }
 
 export async function deleteTodo(todoId: string) {
@@ -67,8 +69,7 @@ export async function deleteTodo(todoId: string) {
   if (todo.userId !== user.id) throw new Error("Không có quyền xóa việc này");
 
   await prisma.todo.delete({ where: { id: todoId } });
-  revalidatePath("/todos");
-  revalidatePath("/todos/stats");
+  revalidatePath("/todos", "layout");
 }
 
 export async function setTodoReminder(todoId: string, formData: FormData) {
@@ -85,7 +86,7 @@ export async function setTodoReminder(todoId: string, formData: FormData) {
     where: { id: todoId },
     data: { remindAt, remindedAt: null, repeatUntilCompleted: repeatUntilCompleted && !!remindAt },
   });
-  revalidatePath("/todos");
+  revalidatePath("/todos", "layout");
 }
 
 export async function setTodoReminderAfter(todoId: string, minutes: number) {
@@ -102,7 +103,7 @@ export async function setTodoReminderAfter(todoId: string, minutes: number) {
       repeatUntilCompleted: false,
     },
   });
-  revalidatePath("/todos");
+  revalidatePath("/todos", "layout");
 }
 
 export async function clearTodoReminder(todoId: string) {
@@ -114,7 +115,7 @@ export async function clearTodoReminder(todoId: string) {
     where: { id: todoId },
     data: { remindAt: null, remindedAt: null, repeatUntilCompleted: false },
   });
-  revalidatePath("/todos");
+  revalidatePath("/todos", "layout");
 }
 
 export async function reorderTodoItems(date: string, orderedIds: string[]) {
@@ -137,5 +138,5 @@ export async function reorderTodoItems(date: string, orderedIds: string[]) {
       prisma.todo.update({ where: { id }, data: { sortOrder: index } }),
     ),
   );
-  revalidatePath("/todos");
+  revalidatePath("/todos", "layout");
 }

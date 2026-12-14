@@ -19,9 +19,12 @@ export async function notifyPendingTodos(): Promise<NotifyResult> {
 
   const today = todayDateString();
 
-  // Nhắc tất cả việc chưa hoàn thành và chưa bị bỏ qua.
+  // Nhắc tất cả việc chưa hoàn thành và chưa bị bỏ qua, trừ hoạt động thời
+  // khoá biểu của những ngày chưa tới (lên kế hoạch cả tuần thì không muốn
+  // bị nhắc về thứ Bảy ngay từ thứ Hai).
+  const notFuturePlan = { NOT: { inTimetable: true, date: { gt: today } } };
   const pendingTodos = await prisma.todo.findMany({
-    where: { completed: false, skipped: false },
+    where: { completed: false, skipped: false, ...notFuturePlan },
     orderBy: { createdAt: "asc" },
   });
 
@@ -30,7 +33,7 @@ export async function notifyPendingTodos(): Promise<NotifyResult> {
   }
 
   // Đếm việc đang theo dõi (kể cả đã xong), không tính việc bị bỏ qua.
-  const totalTodos = await prisma.todo.count({ where: { skipped: false } });
+  const totalTodos = await prisma.todo.count({ where: { skipped: false, ...notFuturePlan } });
   const doneCount = totalTodos - pendingTodos.length;
 
   const lines = pendingTodos.map((t, i) => `  ${i + 1}. ${escapeTelegramHtml(t.title)}`);
