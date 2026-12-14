@@ -24,7 +24,7 @@ Web app PWA học tiếng Anh cho cá nhân và gia đình: flashcard theo SM-2,
 
 ## Bản đồ code
 
-- `src/app/`: các trang. `decks/` flashcard và luyện tập, `todos/` việc cần làm, `rent/` dự tính tiền trọ và thống kê điện, `vocabulary/` học từ vựng với AI, `login/` đăng nhập, `api/` route handler.
+- `src/app/`: các trang. `decks/` flashcard và luyện tập, `todos/` việc cần làm và thời khoá biểu tuần (`todos/week`), `rent/` dự tính tiền trọ và thống kê điện, `vocabulary/` học từ vựng với AI, `login/` đăng nhập, `api/` route handler.
 - `src/proxy.ts`: chặn mọi đường dẫn khi chưa đăng nhập. Đường dẫn công khai mới phải thêm vào danh sách mở ở đây.
 - `src/lib/cloudflare-ai.ts`: gọi model, tách JSON, gọi lại tối đa một lần, ghi log `[ai]`.
 - `src/lib/vocab-types.ts`: kiểu dữ liệu bài học, chuẩn hoá và kiểm tra output của model.
@@ -32,6 +32,7 @@ Web app PWA học tiếng Anh cho cá nhân và gia đình: flashcard theo SM-2,
 - `src/lib/srs.ts`: thuật toán SM-2 thuần hàm. `src/lib/decks.ts`: truy vấn thẻ đến hạn và lưu kết quả ôn.
 - `src/lib/auth.ts`: ký và kiểm tra cookie phiên bằng Web Crypto.
 - `src/lib/rent.ts`: tính tiền trọ và số điện từ chỉ số công tơ. `src/lib/rent-store.ts`: đọc ghi database cho phần này.
+- `src/lib/timetable.ts`: tuần, giờ và kiểm tra dữ liệu của thời khoá biểu. Hoạt động được lưu thẳng trong bảng `Todo` (`inTimetable = true`).
 - `src/components/charts.tsx`: biểu đồ cột và phần dùng chung của các biểu đồ vẽ tay bằng SVG.
 - `prisma/schema.prisma`, `prisma/migrations/`: schema và migration. Config Prisma ở `prisma7.config.ts`.
 

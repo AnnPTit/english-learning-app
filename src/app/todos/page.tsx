@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChartColumn, ChevronLeft, ChevronRight, ListTodo, Plus } from "lucide-react";
+import { CalendarDays, ChartColumn, ChevronLeft, ChevronRight, ListTodo, Plus } from "lucide-react";
 import { getCurrentUser } from "@/lib/current-user";
 import { addDays, isDateString, todayDateString, formatDateVi } from "@/lib/date";
 import { listArchivedTodos, listTodosByDate } from "@/lib/todos";
@@ -37,6 +37,10 @@ export default async function TodosPage({
       remindAt: todo.remindAt?.toISOString() ?? null,
       remindedAt: todo.remindedAt?.toISOString() ?? null,
       repeatUntilCompleted: todo.repeatUntilCompleted,
+      inTimetable: todo.inTimetable,
+      startTime: todo.startTime,
+      endTime: todo.endTime,
+      note: todo.note,
     }));
 
   const isToday = selectedDate === today;
@@ -50,13 +54,23 @@ export default async function TodosPage({
           <h1 className="text-xl font-semibold text-foreground">Việc cần làm</h1>
           <p className="text-sm text-foreground/50">{isToday ? "Hôm nay" : formatDateVi(selectedDate)}</p>
         </div>
-        <Link
-          href="/todos/stats"
-          aria-label="Xem thống kê"
-          className="flex size-9 shrink-0 items-center justify-center rounded-xl text-foreground/40 transition-colors hover:bg-indigo-50 hover:text-brand-dark"
-        >
-          <ChartColumn className="size-5" />
-        </Link>
+        <div className="flex shrink-0 items-center gap-1">
+          <Link
+            href={`/todos/week?week=${selectedDate}`}
+            aria-label="Thời khoá biểu tuần"
+            className="flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-sm font-medium text-brand-dark transition-colors hover:bg-indigo-50"
+          >
+            <CalendarDays className="size-5" />
+            Lịch tuần
+          </Link>
+          <Link
+            href="/todos/stats"
+            aria-label="Xem thống kê"
+            className="flex size-9 shrink-0 items-center justify-center rounded-xl text-foreground/40 transition-colors hover:bg-indigo-50 hover:text-brand-dark"
+          >
+            <ChartColumn className="size-5" />
+          </Link>
+        </div>
       </div>
 
       <div className="rounded-2xl border border-indigo-950/5 bg-white p-3 shadow-sm shadow-indigo-950/5">
