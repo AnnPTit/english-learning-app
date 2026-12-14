@@ -78,3 +78,19 @@ Server đã có sẵn `webhook` (adnanh/webhook) chạy như systemd service, c�
 **Lưu ý bảo mật:** trong lúc setup, token Docker Hub và các token Bearer của `hooks.json` từng bị dán vào chat (ảnh chụp màn hình, nội dung file). Nên thu hồi/tạo mới các token này sau khi mọi thứ đã chạy ổn định, để tránh rủi ro vì các token đó đã nằm trong lịch sử chat.
 
 **Bài học khi setup thật:** `docker compose restart` KHÔNG nạp lại biến môi trường mới trong `.env.production` (chỉ khởi động lại đúng container cũ với env cũ) — phải dùng `docker compose up -d` để container được tạo lại với env mới. Gặp đúng lỗi này khi đổi `SEED_USERS` mà đăng nhập vẫn báo sai.
+
+#### Sự cố 14/12/2026: container khởi động lại liên tục vì thiếu `crontab`
+
+Image `latest` trên TV box không có `crontab` (và nhiều khả năng thiếu cả `curl` cùng `libssl`, vì Prisma báo không tìm thấy OpenSSL), dù metadata trên Docker Hub vẫn có bước `apt-get install curl cron`. Entrypoint dùng `set -e` nên thoát ngay ở bước cài cron, Next.js không bao giờ được start, và `restart: unless-stopped` tạo vòng lặp khởi động lại. Cách khắc phục tạm: comment `TELEGRAM_BOT_TOKEN` trong `.env.production` rồi `docker compose up -d` (không dùng `restart`).
+
+Cách sửa trong code: bỏ cron và curl, thay bằng `scripts/notify-scheduler.mjs` chạy bằng Node (xem [todos.md](todos.md)). Bài học: **bước tuỳ chọn trong entrypoint không được làm dừng container**, và image chạy không nên phụ thuộc công cụ hệ thống khi Node làm được việc đó.
+
+Nguyên nhân gốc chưa xác định. Lệnh chẩn đoán chỉ đọc, chạy trên TV box:
+
+```bash
+docker run --rm --entrypoint sh anptit2003/english-learning-app:latest -c 'ls -l /usr/bin/crontab /usr/sbin/cron /usr/bin/curl; dpkg -s cron 2>&1 | head -2; ls /usr/lib/aarch64-linux-gnu | grep -i libssl'
+docker info | grep -i -E "storage driver|backing filesystem|docker root dir"
+df -h /var/lib/docker
+```
+
+Nếu thiếu toàn bộ file của bước apt thì nghi storage driver hoặc ổ đầy trên TV box: thử `docker image rm` image này rồi `docker compose pull` lại.
