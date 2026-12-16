@@ -2,6 +2,14 @@ name: Build and Deploy English Learning App
 on:
   push:
     branches: [ main ]
+    # Commit chỉ sửa tài liệu thì không build và không deploy, để server khỏi
+    # phải kéo image về (mỗi lần kéo là ghi thêm vào eMMC). Cần deploy tay thì
+    # bấm Run workflow trong tab Actions.
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'deploy/**'
+  workflow_dispatch:
 
 jobs:
   build-and-push:
@@ -28,6 +36,10 @@ jobs:
           context: .
           platforms: linux/arm64
           push: true
+          # Dùng lại layer đã build (nhất là node_modules) giữa các lần build.
+          # Layer giống hệt thì server không phải tải lại khi deploy.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/english-learning-app:latest
             ${{ secrets.DOCKERHUB_USERNAME }}/english-learning-app:${{ github.sha }}
