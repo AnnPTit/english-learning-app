@@ -9,13 +9,6 @@ services:
       # Port 3000 trên host đã bị container khác chiếm (xem PLAN.md Phase 0),
       # Cloudflare Tunnel route "app.web-rtc.cloud" đã trỏ sẵn về localhost:3001.
       - "3001:3000"
-    # Giới hạn log ngay trong compose để không phụ thuộc cấu hình Docker của
-    # server: driver local có nén, tối đa 3 file mỗi file 10 MB.
-    logging:
-      driver: local
-      options:
-        max-size: "10m"
-        max-file: "3"
     env_file:
       - .env.production
     volumes:
