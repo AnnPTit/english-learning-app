@@ -94,3 +94,18 @@ df -h /var/lib/docker
 ```
 
 Nếu thiếu toàn bộ file của bước apt thì nghi storage driver hoặc ổ đầy trên TV box: thử `docker image rm` image này rồi `docker compose pull` lại.
+
+#### Giảm dung lượng image và lượng ghi xuống eMMC (12/2026)
+
+Sau khi TV box hỏng, nghi do eMMC bị mòn, đã đo lại: image `arm64` nặng 383 MB ở dạng nén, khoảng một lần deploy mỗi ngày, và Dockerfile cũ copy cả thư mục build trong một layer duy nhất. Chỉ sửa một dòng code thì server cũng phải tải và giải nén lại gần như toàn bộ image, ước tính 1 đến 1,5 GB ghi xuống eMMC mỗi lần deploy. Đây nhiều khả năng là nguồn ghi lớn nhất trên server, lớn hơn rất nhiều so với cron hay log của app.
+
+Các thay đổi:
+
+- [Dockerfile](../Dockerfile): stage `runner` copy `node_modules` trong một layer riêng đặt trước, rồi mới tới các layer code nhỏ. Layer `node_modules` chỉ đổi khi `package-lock.json` hoặc `package.json` đổi.
+- [.github/workflows/main.yml](../.github/workflows/main.yml): bật cache build `type=gha`. Không có cache thì mỗi lần build `npm ci` lại tạo ra layer có digest mới, server vẫn phải tải lại dù nội dung không đổi. Thêm `paths-ignore` cho `docs/**`, `**/*.md`, `deploy/**` để commit chỉ sửa tài liệu không build và không deploy, kèm `workflow_dispatch` để deploy tay khi cần.
+- `node_modules` trong image chỉ còn dependency chạy (`npm ci --omit=dev`). `prisma`, `tsx`, `dotenv`, `@serwist/turbopack` được chuyển sang `dependencies` vì container cần chúng lúc chạy: migrate deploy, seed, `prisma7.config.ts` và `next.config.ts`. Mức giảm ở phần này nhỏ, chỉ khoảng 10%, vì phần nặng nhất là `next`, `@next/swc` và `@prisma`, đều cần lúc chạy.
+- Bỏ `.next/cache` (khoảng 50 MB) khỏi image, xoá ngay trong bước build để không lọt vào layer nào.
+- Stage `runner` chỉ copy những file cần lúc chạy thay vì cả repo. **Khi code chạy trong container cần thêm file mới** (ví dụ `scripts/notify-scheduler.mjs` import thêm một file trong `src/lib`), phải thêm file đó vào danh sách `COPY` của stage `runner`.
+- [docker-compose.yml](../docker-compose.yml): giới hạn log bằng driver `local` (có nén), 3 file mỗi file 10 MB. File compose trên server là bản chép tay, không tự cập nhật khi deploy, nên phải sửa tay trên server rồi chạy `docker compose up -d`.
+
+Đã kiểm chứng trên máy dev (Windows) bằng cách dựng đúng bộ file của stage `runner` với `npm ci --omit=dev`: `prisma migrate deploy`, `prisma db seed`, `next start` (health, `/serwist/sw.js`, `/login`, manifest, icon đều trả 200) và `scripts/notify-scheduler.mjs` đều chạy được. **Chưa build image Docker thật** vì máy dev không chạy được Docker. Sau lần deploy đầu tiên, cần xem lại kích thước image trên Docker Hub, và ở lần deploy thứ hai (chỉ sửa code) kiểm tra `docker compose pull` báo `Already exists` cho layer `node_modules`. Lần deploy đầu tiên sau thay đổi này vẫn tải toàn bộ image một lần.
