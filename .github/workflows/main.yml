@@ -13,6 +13,9 @@ on:
 
 jobs:
   build-and-push:
+    # Run workflow cho chọn nhánh bất kỳ, nhưng job này gắn tag latest và gọi
+    # deploy, nên chỉ chạy trên main để code chưa merge không lên production.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
