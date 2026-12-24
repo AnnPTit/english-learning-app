@@ -11,8 +11,8 @@ Trang `/vocabulary` dùng model miễn phí `@cf/google/gemma-4-26b-a4b-it`, th�
 - Mỗi yêu cầu chỉ gọi model tối đa hai lần. Trước đây trường hợp xấu nhất là bốn lần nối tiếp, và lần sửa còn gửi lại cả prompt gốc kèm khối JSON hỏng. Giờ lần gọi lại chỉ kèm lý do cụ thể bị loại.
 - [src/lib/vocab-types.ts](../src/lib/vocab-types.ts): `normalizeLesson` tự sửa các lỗi định dạng nhỏ mà model hay mắc (đáp án dạng `"2"` hay `"C"`, lựa chọn có sẵn tiền tố `A.`, câu điền từ dùng `_____` hoặc quên đục lỗ, mảng thừa phần tử) để không phải gọi lại model chỉ vì chúng. `checkLesson` trả về danh sách lỗi cụ thể để làm lý do khi cần gọi lại.
 - [src/lib/vocab-grading.ts](../src/lib/vocab-grading.ts): Part 1 chấm hoàn toàn bằng code, lời giải thích lấy từ trường `explanation` đã sinh lúc tạo bài. Part 2 khớp đáp án sau khi chuẩn hoá thì đúng luôn, bỏ trống thì sai luôn, chỉ câu có trả lời nhưng lệch đáp án mới gửi AI xét biến thể hợp lệ. Part 3 câu bỏ trống được 0 điểm ngay, không gửi AI. Tổng điểm do code cộng thay vì để AI tự cộng.
-- [src/app/api/vocabulary/route.ts](../src/app/api/vocabulary/route.ts): prompt tạo bài ghi rõ giới hạn độ dài từng trường và yêu cầu câu hỏi thứ i của mỗi phần kiểm tra đúng từ thứ i, khớp với giao diện vốn hiển thị "Dùng từ words[i]" cho đề viết. Prompt chấm chỉ gửi những câu cần AI đánh giá, không gửi lại cả bài học. Danh sách từ đã học chỉ đưa 100 từ gần nhất vào prompt; server vẫn kiểm tra trùng với 500 từ gần nhất và gọi lại một lần nếu trùng, lần cuối vẫn trùng thì dùng luôn vì bài học không hỏng.
-- Quy ước thứ tự của `learned`: **từ mới nhất đứng đầu**, giống thứ tự sắp giảm dần theo thời gian học khi đọc từ database, nên server cắt từ đầu mảng. Trước đây client gửi theo thứ tự thời gian (cũ nhất đứng đầu) trong khi server cũng cắt từ đầu, tức là giữ lại những từ cũ nhất. Nơi nào cung cấp danh sách này về sau cũng phải giữ đúng quy ước, nếu không lỗi sẽ không báo gì mà AI cứ lặp lại từ vừa học.
+- [src/app/api/vocabulary/route.ts](../src/app/api/vocabulary/route.ts): prompt tạo bài ghi rõ giới hạn độ dài từng trường và yêu cầu câu hỏi thứ i của mỗi phần kiểm tra đúng từ thứ i, khớp với giao diện vốn hiển thị "Dùng từ words[i]" cho đề viết. Prompt chấm chỉ gửi những câu cần AI đánh giá, không gửi lại cả bài học. Danh sách từ đã học: xem mục "Chống lặp từ khi sinh bài mới" ở cuối file (đã thay cách cũ 100 từ trong prompt, 500 từ để kiểm tra).
+- (Từ 24/12/2026 server tự đọc danh sách từ database, client không gửi `learned` nữa.) Quy ước thứ tự của `learned`: **từ mới nhất đứng đầu**, giống thứ tự sắp giảm dần theo thời gian học khi đọc từ database, nên server cắt từ đầu mảng. Trước đây client gửi theo thứ tự thời gian (cũ nhất đứng đầu) trong khi server cũng cắt từ đầu, tức là giữ lại những từ cũ nhất. Nơi nào cung cấp danh sách này về sau cũng phải giữ đúng quy ước, nếu không lỗi sẽ không báo gì mà AI cứ lặp lại từ vừa học.
 - Bỏ hẳn `debugCurl` khỏi phản hồi API và khỏi giao diện. Chuỗi đó chứa Cloudflare account ID trong URL cùng toàn bộ prompt, không nên gửi xuống trình duyệt.
 - Hằng số dùng chung nằm trong `vocab-types.ts`: `ITEMS_PER_PART` (5 câu mỗi phần), `OPTIONS_PER_QUESTION`, `WRITING_MAX_SCORE`. Component và script đều đọc từ đây, không viết lại số.
 - [src/app/vocabulary/vocabulary-client.tsx](../src/app/vocabulary/vocabulary-client.tsx): sửa điểm Part 3 hiển thị `/20` thành `/10` cho khớp thang chấm, và gửi `learned` theo đúng quy ước từ mới nhất đứng đầu.
@@ -72,3 +72,25 @@ Chi tiết đặc tả và các quyết định của chủ dự án nằm trong
 - Mọi phép tính nằm trong [vocab-stats.ts](../src/lib/vocab-stats.ts) (`buildVocabStats`, có test). Điểm từng phần tính lại bằng `summarizeGrade` từ `gradeJson`, kết quả chấm hỏng thì chỉ bị bỏ khỏi phần này. Mốc ngày theo giờ Việt Nam.
 - **Biểu đồ vẽ tay bằng SVG**, không thêm thư viện biểu đồ, để bundle nhỏ trên PWA. Biểu đồ đo bề ngang thật bằng `ResizeObserver` rồi vẽ đúng số pixel, nên nét và chữ không co giãn. Mỗi biểu đồ chỉ có một chuỗi số liệu nên chỉ dùng màu brand, không cần chú thích màu. Chạm hoặc rê chuột để xem số liệu từng điểm.
 - Các buổi làm trước khi có đồng hồ không có số đo thời gian, nên điểm trung bình thời gian chỉ tính trên các bài có đo, và biểu đồ thời gian hiện lời nhắc thay vì một biểu đồ trống khi 14 ngày qua chưa có số đo.
+
+## Chống lặp từ khi sinh bài mới (24/12/2026)
+
+Báo lỗi: từ "postpone" xuất hiện trong ba bài học khác nhau. Tìm ra bốn chỗ hở cùng lúc:
+
+1. **So trùng quá chặt.** Khoá so là `normalizeTerm`, chỉ gộp hoa thường và khoảng trắng. "postponed", "to postpone", "postpone (v.)" đều lọt qua bước kiểm tra, rồi còn được lưu thành dòng riêng trong `VocabLearnedWord`, nên lần sau cũng không chặn được.
+2. **Hết lượt gọi thì dùng luôn bản trùng.** Sinh bài chỉ được gọi model hai lần, lần hai vẫn trùng thì bài có từ cũ được dùng mà không báo gì.
+3. **Prompt chỉ kèm 100 từ gần nhất.** Khi lịch sử dài hơn, model không còn thấy các từ cũ và hay quay lại những từ quen thuộc của chủ đề công sở.
+4. **Danh sách loại trừ do client gửi lên.** Lấy từ props lúc mở trang, nên có thể cũ.
+
+Cách sửa:
+
+- [src/lib/vocab-dedupe.ts](../src/lib/vocab-dedupe.ts): `termRootKey` đưa từ về gốc thô (bỏ ngoặc, bỏ "to"/mạo từ đứng đầu, đổi gạch nối thành khoảng trắng, bỏ đuôi -s, -es, -ies, -ed, -ing, -e và phụ âm đôi). Khoá này **chỉ dùng để so**, không lưu vào database: `termKey` vẫn là `normalizeTerm` để các dòng cũ còn khớp. Chấp nhận vài cặp như "meet" và "meeting" bị coi là trùng.
+- `acceptNewLesson` gom mọi từ trùng qua các lần gọi để lời nhắc lần sau liệt kê đủ.
+- `askJson` có thêm tuỳ chọn `maxAttempts` (mặc định vẫn 2). Riêng sinh bài mới dùng 3, lần thứ ba chỉ chạy khi hai lần đầu vẫn trùng. Hết ba lần vẫn trùng thì vẫn dùng bản dự phòng, vì bài học không hỏng.
+- Route `/api/vocabulary` tự đọc 2000 từ gần nhất từ database, đưa 300 từ vào prompt. Client không gửi `learned` nữa.
+- Prompt nói rõ không dùng dạng khác hay cụm từ dựng quanh từ đã học.
+- `findDuplicateTerms` (cảnh báo khi nạp bài từ ngoài) cũng so theo gốc từ, cho hai đường nhất quán.
+
+Lưu ý: bài **luyện tập lại** cố ý dùng lại đúng năm từ của buổi gốc, nên trong lịch sử một từ vẫn có thể hiện nhiều lần nếu đã luyện lại. Đó không phải lỗi.
+
+Chưa kiểm chứng với model thật vì máy dev không có token Cloudflare, và chưa dọn các dòng `VocabLearnedWord` trùng gốc đã lưu trên production (chúng không gây hại, chỉ làm danh sách loại trừ dài thêm).
