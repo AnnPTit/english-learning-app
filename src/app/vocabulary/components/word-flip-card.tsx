@@ -1,6 +1,7 @@
 "use client";
 
 import { Volume2 } from "lucide-react";
+import { speak } from "@/components/speak-button";
 import type { VocabWord } from "@/lib/vocab-types";
 
 /**
@@ -19,12 +20,6 @@ type Props = {
   flipped: boolean;
   onToggle: () => void;
 };
-
-function speak(text: string): void {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-  speechSynthesis.cancel();
-  speechSynthesis.speak(new SpeechSynthesisUtterance(text));
-}
 
 /** Nút loa. Chặn sự kiện nổi lên để nghe phát âm mà không lật thẻ. */
 function SpeakButton({ text, label, tone }: { text: string; label: string; tone: "light" | "dark" }) {

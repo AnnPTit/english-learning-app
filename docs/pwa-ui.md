@@ -36,6 +36,16 @@ Safari trên iOS tự động zoom cả trang khi focus vào `<input>`/`<textare
 ### Phát âm không ra tiếng
 Nguyên nhân xác nhận qua thực tế: **công tắc im lặng vật lý** của iPhone đang bật (hạt cam hiện ra). iOS tắt tiếng Web Speech API khi bật công tắc này — đây là hành vi mặc định của iOS, không phải lỗi code. Gạt công tắc về chế độ rung chuông là nghe được ngay. Không có cách nào phía web app bỏ qua được công tắc này (khác với app native có thể tự khai báo audio session category để phớt lờ).
 
+### Từ tiếng Anh bị đọc bằng giọng Việt (24/12/2026)
+Báo lỗi: trên điện thoại, nút loa đọc từ tiếng Anh bằng giọng tiếng Việt. Hai nguyên nhân:
+
+1. Thẻ lật (`word-flip-card.tsx`) và trang kết quả (`grade-result.tsx`) có hàm `speak` riêng, tạo `SpeechSynthesisUtterance` mà **không đặt `lang`**. Trang khai báo `<html lang="vi">` và điện thoại cài tiếng Việt, nên máy dùng giọng Việt.
+2. Kể cả khi đã đặt `lang = "en-US"` (như `speak-button.tsx` cũ), Safari iOS và vài bản Chrome Android vẫn có thể bỏ qua `lang` nếu không gán `voice`.
+
+Cách sửa: mọi chỗ phát âm gọi chung `speak` trong [src/components/speak-button.tsx](../src/components/speak-button.tsx). Hàm này chọn giọng bằng `pickEnglishVoice` ([src/lib/speech.ts](../src/lib/speech.ts), có test): ưu tiên en-US, rồi en-GB, rồi tiếng Anh vùng khác, cùng vùng thì ưu tiên giọng cài trong máy, hiểu cả mã `en_US` của Android. Gán cả `voice` lẫn `lang`. Danh sách giọng của Chrome nạp bất đồng bộ nên có lắng nghe `voiceschanged`; lần bấm đầu tiên khi danh sách còn rỗng thì chỉ có `lang`.
+
+Không tạo `SpeechSynthesisUtterance` riêng ở chỗ khác nữa. Chưa thử trên điện thoại thật. Nếu máy không cài giọng tiếng Anh nào thì vẫn phải vào cài đặt giọng đọc của máy để tải thêm.
+
 ### Bàn phím iOS che mất nửa màn hình ở trang Luyện tập
 Nguyên nhân: `<html>`/`<body>` trước đó dùng `h-full` (tương đương `height: 100%` ở phần tử gốc, thực chất ăn theo chiều cao viewport "lớn nhất"/layout viewport) — đơn vị này **không tự co lại** khi bàn phím iOS hiện lên, nên nội dung bị bàn phím che mất một phần mà không có cách nào cuộn lên nhìn thấy đúng cách (phải tự cuộn dò).
 
