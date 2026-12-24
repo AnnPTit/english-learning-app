@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { ensureCardsForWords } from "@/lib/vocab-cards";
+import { buildLearnedRoots, termRootKey } from "@/lib/vocab-dedupe";
 import { parseSessionDetail, type SessionDetail, type VocabSourceValue } from "@/lib/vocab-session";
 import { buildVocabStats, type VocabStats } from "@/lib/vocab-stats";
 import {
@@ -68,17 +69,24 @@ export async function listLearnedTerms(userId: string, limit = MAX_EXCLUDED_TERM
   return rows.map((row) => row.term);
 }
 
-/** Những từ trong danh sách truyền vào mà người dùng đã học rồi. */
+/**
+ * Những từ đã học có cùng gốc với một từ trong danh sách truyền vào, để
+ * "postponed" cũng được cảnh báo khi đã học "postpone" (xem `termRootKey`).
+ * Đọc hết từ đã học của người dùng vì khoá gốc từ không lưu trong database;
+ * app cá nhân nên vài nghìn dòng vẫn nhanh.
+ */
 export async function findDuplicateTerms(userId: string, terms: string[]): Promise<DuplicateTerm[]> {
-  const keys = [...new Set(terms.map(normalizeTerm).filter(Boolean))];
-  if (keys.length === 0) return [];
+  const roots = buildLearnedRoots(terms);
+  if (roots.size === 0) return [];
 
   const rows = await prisma.vocabLearnedWord.findMany({
-    where: { userId, termKey: { in: keys } },
+    where: { userId },
     select: { term: true, createdAt: true },
     orderBy: { createdAt: "asc" },
   });
-  return rows.map((row) => ({ term: row.term, learnedAt: row.createdAt.toISOString() }));
+  return rows
+    .filter((row) => roots.has(termRootKey(row.term)))
+    .map((row) => ({ term: row.term, learnedAt: row.createdAt.toISOString() }));
 }
 
 /** Lịch sử học, mới nhất trước. */

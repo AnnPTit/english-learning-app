@@ -51,7 +51,7 @@ export const GRADE_SCHEMA = {
 export function buildLessonPrompt(excludedTerms: string[]): string {
   return `Create one English vocabulary lesson for a Vietnamese Java developer (level A2-B1, target TOEIC 550).
 
-Pick exactly 5 new, distinct words or short phrases: 3 common in TOEIC workplace topics and 2 used in Java/IT team communication. Do not use any of these learned terms: ${JSON.stringify(excludedTerms)}.
+Pick exactly 5 new, distinct words or short phrases: 3 common in TOEIC workplace topics and 2 used in Java/IT team communication. Do not use any of these learned terms, nor another form of them (plural, past tense, -ing form, "to" + verb) or a phrase built around them: ${JSON.stringify(excludedTerms)}.
 
 Keep every field short:
 - title: a short Vietnamese title for the lesson.

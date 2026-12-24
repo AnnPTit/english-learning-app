@@ -54,7 +54,7 @@ Web app PWA học tiếng Anh cho cá nhân và gia đình: flashcard theo SM-2,
 3. **Import Prisma client từ `@/generated/prisma/client`**, không phải `@/generated/prisma`.
 4. **Không gọi `setState` trong `useEffect` để đồng bộ theo prop.** Lint của React Compiler sẽ báo lỗi. So sánh và chỉnh state ngay trong lúc render.
 5. **Ô nhập luôn render tối thiểu 16px** do rule chống zoom của iOS trong `globals.css`, class `text-xs` hay `text-sm` không có tác dụng. Tính trước điều này khi xếp nhiều ô nhập trên một hàng.
-6. **Danh sách `learned` gửi lên `/api/vocabulary` phải để từ mới nhất đứng đầu.** Sai thứ tự thì không báo lỗi gì, nhưng AI sẽ lặp lại từ vừa học.
+6. **So trùng từ vựng dùng `termRootKey` trong `src/lib/vocab-dedupe.ts`, không dùng `normalizeTerm`.** `normalizeTerm` chỉ là khoá lưu database, coi "postpone" và "postponed" là hai từ khác nhau. Danh sách từ đã học phải đọc ở server, từ mới nhất đứng đầu.
 7. **Mọi khái niệm "hôm nay" tính theo giờ Việt Nam** qua `src/lib/date.ts`, không dùng giờ hệ thống của server (container chạy UTC).
 8. **Server chỉ dùng port `3001` ở host** để khớp route của Cloudflare Tunnel. Các port 3000, 80, 8080, 9000, 445 trên host đã bị chiếm.
 

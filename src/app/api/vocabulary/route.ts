@@ -1,49 +1,47 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/current-user";
 import { askJson } from "@/lib/cloudflare-ai";
-import { checkLesson, normalizeLesson, normalizeTerm, validLesson, type VocabLesson } from "@/lib/vocab-types";
+import { validLesson, type VocabLesson } from "@/lib/vocab-types";
+import { acceptNewLesson, buildLearnedRoots } from "@/lib/vocab-dedupe";
 import { acceptAiGrading, buildGrade, planGrading, readAnswers } from "@/lib/vocab-grading";
 import { acceptPracticeExercises, previousQuestions } from "@/lib/vocab-practice";
 import { buildInternalGradingPrompt, buildLessonPrompt, buildPracticePrompt } from "@/lib/vocab-prompts";
-import { getSessionDetail } from "@/lib/vocab-store";
+import { getSessionDetail, listLearnedTerms } from "@/lib/vocab-store";
 
 export const runtime = "nodejs";
 
-/** Số từ đã học gửi kèm prompt. Gửi hết thì prompt phình dần theo thời gian. */
-const LEARNED_TERMS_IN_PROMPT = 100;
+/**
+ * Số từ đã học gửi kèm prompt. Khoảng 4 token mỗi từ, nên 300 từ vẫn ngắn so
+ * với phần còn lại của prompt; trước đây chỉ gửi 100 từ, nên khi lịch sử dài
+ * hơn thế thì model không còn thấy các từ cũ và hay chọn lại những từ quen như
+ * "postpone".
+ */
+const LEARNED_TERMS_IN_PROMPT = 300;
 /** Số từ đã học dùng để kiểm tra trùng phía server. */
-const LEARNED_TERMS_TO_CHECK = 500;
+const LEARNED_TERMS_TO_CHECK = 2000;
+/**
+ * Sinh bài mới được gọi model tối đa ba lần. Lần thứ ba chỉ xảy ra khi hai lần
+ * đầu vẫn ra từ đã học, và đổi vài chục giây chờ lấy việc không học lại từ cũ.
+ */
+const LESSON_MAX_ATTEMPTS = 3;
 
 /**
- * Danh sách từ đã học mà trang gửi lên, đã sắp từ mới nhất trước vì nó đi ra
- * từ `listLearnedTerms`. Cắt từ đầu mảng chính là giữ lại những từ gần đây
- * nhất, tức là đúng những từ cần tránh lặp.
+ * Danh sách từ đã học đọc thẳng từ database, từ mới nhất trước. Không nhận từ
+ * client nữa: danh sách trên trang có thể cũ (trang mở từ trước, hoặc service
+ * worker trả bản lưu sẵn), và khi đó các từ vừa học không có trong danh sách
+ * loại trừ.
  */
-function readLearnedTerms(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.filter((x): x is string => typeof x === "string" && x.trim() !== "").slice(0, LEARNED_TERMS_TO_CHECK);
-}
+async function generateLesson(userId: string): Promise<VocabLesson> {
+  const learned = await listLearnedTerms(userId, LEARNED_TERMS_TO_CHECK);
+  const learnedRoots = buildLearnedRoots(learned);
+  const rejected = new Set<string>();
 
-async function generateLesson(learned: string[]): Promise<VocabLesson> {
-  const learnedSet = new Set(learned.map(normalizeTerm));
   return askJson<VocabLesson>({
     prompt: buildLessonPrompt(learned.slice(0, LEARNED_TERMS_IN_PROMPT)),
     maxTokens: 3072,
     temperature: 0.7,
-    accept: (raw) => {
-      const lesson = normalizeLesson(raw);
-      if (!validLesson(lesson)) {
-        const check = checkLesson(lesson);
-        return { ok: false, problem: check.ok ? "sai cấu trúc" : check.errors.slice(0, 3).join("; ") };
-      }
-
-      const repeated = lesson.words.map((w) => w.term).filter((term) => learnedSet.has(normalizeTerm(term)));
-      // Từ trùng không làm bài học hỏng, nên nếu lần gọi lại vẫn trùng thì dùng luôn.
-      if (repeated.length) {
-        return { ok: false, problem: `các từ này đã học rồi, hãy chọn từ khác: ${repeated.join(", ")}`, fallback: lesson };
-      }
-      return { ok: true, value: lesson };
-    },
+    maxAttempts: LESSON_MAX_ATTEMPTS,
+    accept: (raw) => acceptNewLesson(raw, learnedRoots, rejected),
   });
 }
 
@@ -100,7 +98,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     if (body.action === "generate") {
-      const lesson = await generateLesson(readLearnedTerms(body.learned));
+      const lesson = await generateLesson(user.id);
       return NextResponse.json({ lesson });
     }
 

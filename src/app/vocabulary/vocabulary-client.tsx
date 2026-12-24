@@ -135,8 +135,8 @@ export default function VocabularyClient({ sessions, learnedTerms, session, init
 
   function generate() {
     void run(async () => {
-      // Danh sách loại trừ đã sắp từ mới nhất trước ở server.
-      const data = await callApi("generate", { learned: learnedTerms });
+      // Server tự đọc danh sách từ đã học từ database để loại trừ.
+      const data = await callApi("generate");
       const { sessionId: id } = await startLessonSession(data.lesson as VocabLesson, "APP");
       openSession(id);
     }, "Không tạo được bài học.");

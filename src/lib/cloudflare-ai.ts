@@ -5,8 +5,9 @@
  * - Model Gemma 4 bật chế độ suy luận (thinking) theo mặc định, sinh thêm rất
  *   nhiều token ẩn trước khi trả lời. Các tác vụ ở đây đều có cấu trúc rõ ràng
  *   và được kiểm tra lại bằng code, nên tắt đi qua `enable_thinking: false`.
- * - Mỗi yêu cầu được gọi tối đa hai lần. Lỗi nhỏ do code tự sửa được (xem
- *   tham số `accept`), chỉ khi dữ liệu thật sự hỏng mới gọi lại model.
+ * - Mỗi yêu cầu mặc định được gọi tối đa hai lần (xem `maxAttempts`). Lỗi nhỏ
+ *   do code tự sửa được (xem tham số `accept`), chỉ khi dữ liệu thật sự hỏng
+ *   mới gọi lại model.
  *
  * Phản hồi của model không đi ra ngoài trang, kể cả dạng câu lệnh cURL để gỡ
  * lỗi, vì URL gọi Cloudflare có kèm account ID và prompt đầy đủ.
@@ -33,6 +34,11 @@ export type AskJsonOptions<T> = {
   temperature: number;
   /** Chuẩn hoá dữ liệu model trả về, rồi cho biết có dùng được hay không. */
   accept: (data: unknown) => AcceptResult<T>;
+  /**
+   * Tổng số lần gọi model, mặc định 2. Chỉ tăng cho việc mà lần gọi thêm có giá
+   * trị thật, vì mỗi lần gọi tốn vài chục giây chờ.
+   */
+  maxAttempts?: number;
 };
 
 type ModelReply = { text: string; truncated: boolean };
@@ -108,8 +114,9 @@ export async function askJson<T>(options: AskJsonOptions<T>): Promise<T> {
   let note = "";
   let problem = "";
   let spare: { value: T } | null = null;
+  const maxAttempts = Math.max(1, options.maxAttempts ?? MAX_ATTEMPTS);
 
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const reply = await callModel(options.prompt + note, options.maxTokens, options.temperature);
 
     let data: unknown;
@@ -132,5 +139,5 @@ export async function askJson<T>(options: AskJsonOptions<T>): Promise<T> {
   }
 
   if (spare) return spare.value;
-  throw new Error(`AI trả dữ liệu không dùng được sau ${MAX_ATTEMPTS} lần thử: ${problem}.`);
+  throw new Error(`AI trả dữ liệu không dùng được sau ${maxAttempts} lần thử: ${problem}.`);
 }

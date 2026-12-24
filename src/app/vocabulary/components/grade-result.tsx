@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, LoaderCircle, RefreshCw, Timer, Volume2, X } from "lucide-react";
+import { speak } from "@/components/speak-button";
 import { scoreTone, summarizeGrade, type ScoreTone, type VocabAnswers } from "@/lib/vocab-grading";
 import { formatDuration } from "@/lib/vocab-timer";
 import { WRITING_MAX_SCORE, type VocabGrade, type VocabLesson } from "@/lib/vocab-types";
@@ -37,12 +38,6 @@ type Props = {
   onPractice?: () => void;
   practiceBusy?: boolean;
 };
-
-function speak(text: string): void {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-  speechSynthesis.cancel();
-  speechSynthesis.speak(new SpeechSynthesisUtterance(text));
-}
 
 function Verdict({ correct }: { correct: boolean }) {
   return (
