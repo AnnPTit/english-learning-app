@@ -57,6 +57,7 @@ Web app PWA học tiếng Anh cho cá nhân và gia đình: flashcard theo SM-2,
 6. **So trùng từ vựng dùng `termRootKey` trong `src/lib/vocab-dedupe.ts`, không dùng `normalizeTerm`.** `normalizeTerm` chỉ là khoá lưu database, coi "postpone" và "postponed" là hai từ khác nhau. Danh sách từ đã học phải đọc ở server, từ mới nhất đứng đầu.
 7. **Mọi khái niệm "hôm nay" tính theo giờ Việt Nam** qua `src/lib/date.ts`, không dùng giờ hệ thống của server (container chạy UTC).
 8. **Server chỉ dùng port `3001` ở host** để khớp route của Cloudflare Tunnel. Các port 3000, 80, 8080, 9000, 445 trên host đã bị chiếm.
+9. **Stage `runner` của Dockerfile chỉ copy file cần lúc chạy**, không copy cả repo. Code chạy trong container mà cần thêm file (script import thêm file trong `src/lib`, thêm thư mục đọc lúc chạy) thì phải thêm vào danh sách `COPY`. Gói cần lúc chạy phải nằm trong `dependencies`, vì image cài bằng `npm ci --omit=dev`.
 
 ## Định nghĩa "xong việc"
 
